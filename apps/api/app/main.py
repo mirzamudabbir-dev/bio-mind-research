@@ -99,7 +99,7 @@ def create_app(
 
     cors_raw = os.environ.get(
         "BIOMIND_CORS_ORIGINS",
-        "http://localhost:5173,http://127.0.0.1:5173,https://biomind.pages.dev,https://biomind-edge-gateway.mirzamudabbir04.workers.dev",
+        "http://localhost:5173,http://127.0.0.1:5173,https://biomind-research.pages.dev,https://biomind-edge-gateway.mirzamudabbir04.workers.dev",
     )
     cors_origins = [o.strip() for o in cors_raw.split(",") if o.strip()]
     if cors_origins:

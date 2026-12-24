@@ -25,6 +25,6 @@
   ],
   "vars": {
     "FASTAPI_ORIGIN": "https://your-fastapi-host.example.com",
-    "ALLOWED_ORIGIN": "https://biomind.pages.dev,http://localhost:5173"
+    "ALLOWED_ORIGIN": "https://biomind-research.pages.dev,http://localhost:5173"
   }
 }
