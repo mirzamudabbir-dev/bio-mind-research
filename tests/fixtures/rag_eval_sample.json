@@ -1,0 +1,23 @@
+[
+  {
+    "query_id": "q1_genomics_overview",
+    "query": "What are the main challenges and applications of genomic sequencing?",
+    "relevant_ids": ["paper1.pdf"],
+    "retrieved_ids": ["paper1.pdf", "paper2.pdf", "paper3.pdf"],
+    "cited_ids": ["paper1.pdf"]
+  },
+  {
+    "query_id": "q2_variant_interpretation",
+    "query": "How should genetic variants be annotated with explicit genome assembly versions?",
+    "relevant_ids": ["paper2.pdf"],
+    "retrieved_ids": ["paper3.pdf", "paper2.pdf", "paper1.pdf"],
+    "cited_ids": ["paper2.pdf"]
+  },
+  {
+    "query_id": "q3_missing_corpus_topic",
+    "query": "What clinical trial outcome was reported for a novel gene therapy in zebrafish?",
+    "relevant_ids": ["nonexistent_paper.pdf"],
+    "retrieved_ids": ["paper1.pdf", "paper2.pdf"],
+    "cited_ids": []
+  }
+]

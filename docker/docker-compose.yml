@@ -1,0 +1,30 @@
+# Optional local container orchestration for BioMind API + pull worker.
+# Architecture: PostgreSQL/pgvector (Supabase or external Postgres), Cloudflare Queues, Cloudflare R2.
+# Explicitly NO Redis and NO Celery.
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.api
+    env_file:
+      - ../.env
+    environment:
+      BIOMIND_EAGER_DB: "1"
+      BIOMIND_DEVICE: "cpu"
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.worker
+    env_file:
+      - ../.env
+    environment:
+      BIOMIND_DEVICE: "cpu"
+      BIOMIND_LOW_RAM: "true"
+    depends_on:
+      - api
+    restart: unless-stopped

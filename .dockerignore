@@ -1,0 +1,15 @@
+.git
+.github
+.venv
+.env
+.env.*
+!.env.example
+__pycache__
+*.pyc
+.pytest_cache
+.mypy_cache
+models/
+data/artifacts/
+apps/frontend/node_modules/
+apps/frontend/dist/
+.DS_Store

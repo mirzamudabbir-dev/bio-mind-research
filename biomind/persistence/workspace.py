@@ -1,0 +1,407 @@
+"""PostgreSQL persistence for user profiles, collaborative projects, and access checks."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+
+class PostgresWorkspaceStore:
+    """Manages profiles, team projects, member invites, and scoped research/document lists."""
+
+    def __init__(self, connection: Any) -> None:
+        self._conn = connection
+
+    # ------------------------------------------------------------------
+    # Profiles
+    # ------------------------------------------------------------------
+    def get_or_upsert_profile(
+        self, *, user_id: str, email: str, display_name: str | None = None
+    ) -> dict[str, Any]:
+        clean_email = email.strip().lower()
+        fallback_name = display_name or clean_email.split("@", 1)[0]
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                insert into public.profiles (id, email, display_name)
+                values (%s, %s, %s)
+                on conflict (id) do update
+                set email = excluded.email,
+                    updated_at = now()
+                returning id, email, display_name, institution, created_at;
+                """,
+                (user_id, clean_email, fallback_name),
+            )
+            row = cur.fetchone()
+            # Link any pending team invites sent to this email before sign-up.
+            cur.execute(
+                """
+                update public.project_members
+                set user_id = %s, status = 'active'
+                where lower(invited_email) = %s and user_id is null;
+                """,
+                (user_id, clean_email),
+            )
+        self._conn.commit()
+        return {
+            "id": str(row[0]),
+            "email": row[1],
+            "display_name": row[2],
+            "institution": row[3],
+            "created_at": str(row[4]),
+        }
+
+    def update_profile(
+        self, *, user_id: str, display_name: str | None = None, institution: str | None = None
+    ) -> dict[str, Any] | None:
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                update public.profiles
+                set display_name = coalesce(%s, display_name),
+                    institution = coalesce(%s, institution),
+                    updated_at = now()
+                where id = %s
+                returning id, email, display_name, institution, created_at;
+                """,
+                (
+                    display_name.strip() if isinstance(display_name, str) and display_name.strip() else None,
+                    institution.strip() if isinstance(institution, str) else None,
+                    user_id,
+                ),
+            )
+            row = cur.fetchone()
+        self._conn.commit()
+        if row is None:
+            return None
+        return {
+            "id": str(row[0]),
+            "email": row[1],
+            "display_name": row[2],
+            "institution": row[3],
+            "created_at": str(row[4]),
+        }
+
+    # ------------------------------------------------------------------
+    # Team Projects
+    # ------------------------------------------------------------------
+    def create_project(
+        self, *, owner_id: str, owner_email: str, name: str, description: str | None = None
+    ) -> dict[str, Any]:
+        clean_name = name.strip()
+        if not clean_name:
+            raise ValueError("Project name cannot be empty.")
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                insert into public.projects (name, description, owner_id)
+                values (%s, %s, %s)
+                returning id, name, description, owner_id, created_at;
+                """,
+                (clean_name, (description or "").strip() or None, owner_id),
+            )
+            row = cur.fetchone()
+            project_id = int(row[0])
+            cur.execute(
+                """
+                insert into public.project_members (project_id, user_id, invited_email, role, status)
+                values (%s, %s, %s, 'owner', 'active')
+                on conflict (project_id, invited_email) do nothing;
+                """,
+                (project_id, owner_id, owner_email.strip().lower()),
+            )
+        self._conn.commit()
+        return {
+            "id": project_id,
+            "name": row[1],
+            "description": row[2],
+            "owner_id": str(row[3]),
+            "role": "owner",
+            "created_at": str(row[4]),
+        }
+
+    def list_user_projects(self, user_id: str) -> list[dict[str, Any]]:
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                select p.id, p.name, p.description, p.owner_id, pm.role, p.created_at,
+                       (select count(*) from public.project_members m where m.project_id = p.id) as member_count,
+                       (select count(*) from public.research_sessions rs where rs.project_id = p.id) as session_count,
+                       (select count(*) from public.documents d where d.project_id = p.id) as document_count
+                from public.projects p
+                join public.project_members pm on pm.project_id = p.id
+                where pm.user_id = %s and pm.status = 'active'
+                order by p.updated_at desc, p.id desc;
+                """,
+                (user_id,),
+            )
+            rows = cur.fetchall()
+        return [
+            {
+                "id": int(r[0]),
+                "name": r[1],
+                "description": r[2],
+                "owner_id": str(r[3]),
+                "role": r[4],
+                "created_at": str(r[5]),
+                "member_count": int(r[6]),
+                "session_count": int(r[7]),
+                "document_count": int(r[8]),
+            }
+            for r in rows
+        ]
+
+    def get_user_project_role(self, *, project_id: int, user_id: str) -> str | None:
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                select role from public.project_members
+                where project_id = %s and user_id = %s and status = 'active'
+                limit 1;
+                """,
+                (project_id, user_id),
+            )
+            row = cur.fetchone()
+        return str(row[0]) if row else None
+
+    def get_project_detail(self, *, project_id: int, user_id: str) -> dict[str, Any] | None:
+        role = self.get_user_project_role(project_id=project_id, user_id=user_id)
+        if role is None:
+            return None
+        with self._conn.cursor() as cur:
+            cur.execute(
+                "select id, name, description, owner_id, created_at from public.projects where id = %s;",
+                (project_id,),
+            )
+            prow = cur.fetchone()
+            if prow is None:
+                return None
+            cur.execute(
+                """
+                select pm.id, pm.invited_email, pm.role, pm.status, pm.user_id, pr.display_name
+                from public.project_members pm
+                left join public.profiles pr on pr.id = pm.user_id
+                where pm.project_id = %s
+                order by pm.id asc;
+                """,
+                (project_id,),
+            )
+            members = [
+                {
+                    "id": int(m[0]),
+                    "email": m[1],
+                    "role": m[2],
+                    "status": m[3],
+                    "user_id": str(m[4]) if m[4] else None,
+                    "display_name": m[5],
+                }
+                for m in cur.fetchall()
+            ]
+        return {
+            "id": int(prow[0]),
+            "name": prow[1],
+            "description": prow[2],
+            "owner_id": str(prow[3]),
+            "role": role,
+            "created_at": str(prow[4]),
+            "members": members,
+            "sessions": self.list_research_sessions(user_id=user_id, project_id=project_id),
+            "documents": self.list_accessible_documents(user_id=user_id, project_id=project_id),
+        }
+
+    def invite_member(
+        self, *, project_id: int, inviter_user_id: str, email: str, role: str = "editor"
+    ) -> dict[str, Any]:
+        if role not in {"editor", "viewer"}:
+            raise ValueError("Invited role must be 'editor' or 'viewer'.")
+        inviter_role = self.get_user_project_role(project_id=project_id, user_id=inviter_user_id)
+        if inviter_role not in {"owner", "editor"}:
+            raise PermissionError("Only project owners or editors can invite teammates.")
+
+        clean_email = email.strip().lower()
+        if not clean_email or "@" not in clean_email:
+            raise ValueError("Please enter a valid teammate email address.")
+
+        with self._conn.cursor() as cur:
+            cur.execute("select id from public.profiles where lower(email) = %s;", (clean_email,))
+            found = cur.fetchone()
+            target_uid = str(found[0]) if found else None
+            member_status = "active" if target_uid else "invited"
+
+            cur.execute(
+                """
+                insert into public.project_members (project_id, user_id, invited_email, role, status)
+                values (%s, %s, %s, %s, %s)
+                on conflict (project_id, invited_email) do update
+                set role = excluded.role,
+                    user_id = coalesce(public.project_members.user_id, excluded.user_id),
+                    status = case
+                        when coalesce(public.project_members.user_id, excluded.user_id) is not null then 'active'
+                        else 'invited'
+                    end
+                returning id, invited_email, role, status, user_id;
+                """,
+                (project_id, target_uid, clean_email, role, member_status),
+            )
+            row = cur.fetchone()
+        self._conn.commit()
+        return {
+            "id": int(row[0]),
+            "email": row[1],
+            "role": row[2],
+            "status": row[3],
+            "user_id": str(row[4]) if row[4] else None,
+        }
+
+    # ------------------------------------------------------------------
+    # Research sessions (personal + shared in projects)
+    # ------------------------------------------------------------------
+    def list_research_sessions(
+        self, *, user_id: str, project_id: int | None = None, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        with self._conn.cursor() as cur:
+            if project_id is not None:
+                role = self.get_user_project_role(project_id=project_id, user_id=user_id)
+                if role is None:
+                    raise PermissionError("You do not have access to this project.")
+                cur.execute(
+                    """
+                    select s.research_id, s.input_type, s.research_question, s.status,
+                           s.project_id, p.name, s.user_id, pr.display_name,
+                           s.request_payload, s.created_at, s.updated_at
+                    from public.research_sessions s
+                    left join public.projects p on p.id = s.project_id
+                    left join public.profiles pr on pr.id = s.user_id
+                    where s.project_id = %s
+                    order by s.created_at desc
+                    limit %s;
+                    """,
+                    (project_id, limit),
+                )
+            else:
+                cur.execute(
+                    """
+                    select s.research_id, s.input_type, s.research_question, s.status,
+                           s.project_id, p.name, s.user_id, pr.display_name,
+                           s.request_payload, s.created_at, s.updated_at
+                    from public.research_sessions s
+                    left join public.projects p on p.id = s.project_id
+                    left join public.profiles pr on pr.id = s.user_id
+                    where s.user_id = %s
+                       or s.project_id in (
+                           select pm.project_id from public.project_members pm
+                           where pm.user_id = %s and pm.status = 'active'
+                       )
+                    order by s.created_at desc
+                    limit %s;
+                    """,
+                    (user_id, user_id, limit),
+                )
+            rows = cur.fetchall()
+        return [
+            {
+                "research_id": r[0],
+                "input_type": r[1],
+                "research_question": r[2],
+                "status": r[3],
+                "project_id": int(r[4]) if r[4] is not None else None,
+                "project_name": r[5],
+                "owner_id": str(r[6]) if r[6] is not None else None,
+                "owner_name": r[7],
+                "request_payload": r[8] if isinstance(r[8], dict) else json.loads(r[8] or "{}"),
+                "created_at": str(r[9]),
+                "updated_at": str(r[10]),
+            }
+            for r in rows
+        ]
+
+    def can_view_research(self, *, research_id: str, user_id: str) -> bool:
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                select s.user_id, s.project_id
+                from public.research_sessions s
+                where s.research_id = %s;
+                """,
+                (research_id,),
+            )
+            row = cur.fetchone()
+        if row is None:
+            return False
+        owner_id = str(row[0]) if row[0] is not None else None
+        project_id = int(row[1]) if row[1] is not None else None
+        if owner_id == user_id:
+            return True
+        if project_id is not None:
+            return self.get_user_project_role(project_id=project_id, user_id=user_id) is not None
+        return False
+
+    def get_active_project_ids(self, user_id: str) -> list[int]:
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                select project_id from public.project_members
+                where user_id = %s and status = 'active';
+                """,
+                (user_id,),
+            )
+            return [int(r[0]) for r in cur.fetchall()]
+
+    # ------------------------------------------------------------------
+    # Knowledge base documents (shared samples + personal + project-scoped)
+    # ------------------------------------------------------------------
+    def list_accessible_documents(
+        self, *, user_id: str, project_id: int | None = None
+    ) -> list[dict[str, Any]]:
+        with self._conn.cursor() as cur:
+            if project_id is not None:
+                role = self.get_user_project_role(project_id=project_id, user_id=user_id)
+                if role is None:
+                    raise PermissionError("You do not have access to this project.")
+                cur.execute(
+                    """
+                    select d.id, d.source_key, d.source_type, d.title, d.ingestion_status,
+                           d.chunk_count, d.project_id, p.name, d.is_shared_sample,
+                           d.error_message, d.created_at
+                    from public.documents d
+                    left join public.projects p on p.id = d.project_id
+                    where d.project_id = %s or d.is_shared_sample = true
+                    order by d.is_shared_sample asc, d.created_at desc;
+                    """,
+                    (project_id,),
+                )
+            else:
+                cur.execute(
+                    """
+                    select d.id, d.source_key, d.source_type, d.title, d.ingestion_status,
+                           d.chunk_count, d.project_id, p.name, d.is_shared_sample,
+                           d.error_message, d.created_at
+                    from public.documents d
+                    left join public.projects p on p.id = d.project_id
+                    where d.is_shared_sample = true
+                       or (d.user_id = %s and d.project_id is null)
+                       or d.project_id in (
+                           select pm.project_id from public.project_members pm
+                           where pm.user_id = %s and pm.status = 'active'
+                       )
+                    order by d.is_shared_sample asc, d.created_at desc;
+                    """,
+                    (user_id, user_id),
+                )
+            rows = cur.fetchall()
+        return [
+            {
+                "id": int(r[0]),
+                "source_key": r[1],
+                "source_type": r[2],
+                "title": r[3],
+                "ingestion_status": r[4],
+                "chunk_count": int(r[5]),
+                "project_id": int(r[6]) if r[6] is not None else None,
+                "project_name": r[7],
+                "is_shared_sample": bool(r[8]),
+                "error_message": r[9],
+                "created_at": str(r[10]),
+            }
+            for r in rows
+        ]

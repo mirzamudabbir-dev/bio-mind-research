@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "biomind-edge-gateway",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-23",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "queues": {
+    "producers": [
+      {
+        "binding": "RESEARCH_QUEUE",
+        "queue": "research-jobs"
+      }
+    ]
+  },
+  "r2_buckets": [
+    {
+      "binding": "DOCS_BUCKET",
+      "bucket_name": "biomind-docs"
+    }
+  ],
+  "vars": {
+    "FASTAPI_ORIGIN": "https://your-fastapi-host.example.com",
+    "ALLOWED_ORIGIN": "https://biomind.pages.dev,http://localhost:5173"
+  }
+}

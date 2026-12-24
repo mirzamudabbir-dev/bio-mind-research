@@ -1,0 +1,60 @@
+name: BioMind CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: uv sync --frozen --dev
+
+      - name: Run unit tests (skip slow model-weight tests)
+        run: uv run pytest -v
+
+      - name: Run offline RAG evaluation fixture check
+        run: uv run python scripts/evaluate_rag.py --fixture tests/fixtures/rag_eval_sample.json --k 5
+
+      - name: Guard against Redis or Celery dependencies
+        run: |
+          if grep -iE '^(redis|celery)([=<>~! ]|$)' pyproject.toml; then
+            echo "ERROR: Redis or Celery is forbidden by project architecture rules."
+            exit 1
+          fi
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: apps/frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Type-check and build frontend
+        run: npm run build

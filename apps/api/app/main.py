@@ -1,0 +1,673 @@
+"""BioMind FastAPI application (versioned /api/v1 contract, NO Redis, NO Celery).
+
+Features:
+- Supabase Auth token verification (`Authorization: Bearer <token>`)
+- User profiles & saved research history (`/api/v1/me`, `GET /api/v1/research`)
+- Collaborative team workspaces (`/api/v1/projects`, teammate invites)
+- Async document uploads (`.pdf`, `.xml`, `.txt`, `.md`) -> R2 -> Cloudflare Queue
+  -> Python pull worker -> Postgres/pgvector (`/api/v1/literature/ingest`)
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any, Callable
+
+from fastapi import FastAPI, File, Form, Header, HTTPException, Query, UploadFile, status
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field, ValidationError
+
+from biomind.auth import AuthenticatedUser, AuthenticationError, SupabaseTokenVerifier
+from biomind.env import load_dotenv
+from biomind.models.config import get_model_registry
+from biomind.rag.parsing import SUPPORTED_EXTENSIONS
+from biomind.schemas import ResearchRequestAdapter
+
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB cap per uploaded paper
+
+
+class JobAcceptedResponse(BaseModel):
+    research_id: str
+    job_id: str
+    status: str = "queued"
+    queue_published: bool = False
+    project_id: int | None = None
+
+
+class ProfileUpdateRequest(BaseModel):
+    display_name: str | None = Field(default=None, max_length=120)
+    institution: str | None = Field(default=None, max_length=160)
+
+
+class ProjectCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=500)
+
+
+class ProjectInviteRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    role: str = Field(default="editor")
+
+
+class UploadUrlRequest(BaseModel):
+    filename: str = Field(min_length=1)
+    content_type: str = Field(default="application/octet-stream")
+
+
+def _extract_request_fields(parsed: Any) -> tuple[str, str, str | None, str | None]:
+    input_type = parsed.input_type
+    question = parsed.research_question
+    if input_type == "sequence":
+        return input_type, question, parsed.organism, parsed.genome_assembly
+    if input_type == "variant":
+        return (
+            input_type,
+            question,
+            getattr(parsed.variant, "organism", None),
+            getattr(parsed.variant, "genome_assembly", None),
+        )
+    return (
+        input_type,
+        question,
+        parsed.sequence.organism or getattr(parsed.variant, "organism", None),
+        parsed.sequence.genome_assembly or getattr(parsed.variant, "genome_assembly", None),
+    )
+
+
+def create_app(
+    *,
+    job_store: Any = None,
+    workspace_store: Any = None,
+    auth_verifier: SupabaseTokenVerifier | None = None,
+    queue_publisher: Callable[[dict[str, Any]], None] | None = None,
+    r2_storage: Any = None,
+    rag_store: Any = None,
+    embedder: Any = None,
+    reranker: Any = None,
+) -> FastAPI:
+    """Create the BioMind FastAPI app with injectable stores for clean testing."""
+    app = FastAPI(
+        title="BioMind API",
+        version="0.2.0",
+        description=(
+            "Research-support genomic intelligence API with user profiles, team projects, "
+            "and RAG document uploads (Supabase + pgvector + Cloudflare Queues/R2; "
+            "no Redis, no Celery). Not a clinical diagnostic tool."
+        ),
+    )
+
+    cors_raw = os.environ.get(
+        "BIOMIND_CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,https://biomind.pages.dev,https://biomind-edge-gateway.mirzamudabbir04.workers.dev",
+    )
+    cors_origins = [o.strip() for o in cors_raw.split(",") if o.strip()]
+    if cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=cors_origins,
+            allow_credentials=False,
+            allow_methods=["*"],
+            allow_headers=["Authorization", "Content-Type", "X-Requested-With"],
+        )
+
+    def _require_user(authorization: str | None) -> AuthenticatedUser | None:
+        """Verify Supabase JWT whenever auth_verifier is configured."""
+        if auth_verifier is None:
+            return None
+        try:
+            user = auth_verifier.verify_bearer_header(authorization)
+        except AuthenticationError as error:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=str(error),
+            ) from error
+        if workspace_store is not None:
+            workspace_store.get_or_upsert_profile(
+                user_id=user.user_id,
+                email=user.email,
+                display_name=user.display_name,
+            )
+        return user
+
+    def _check_research_access(research_id: str, user: AuthenticatedUser | None) -> None:
+        if user is None or workspace_store is None:
+            return
+        if not workspace_store.can_view_research(research_id=research_id, user_id=user.user_id):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Research session '{research_id}' not found.",
+            )
+
+    # ------------------------------------------------------------------
+    # Health & models
+    # ------------------------------------------------------------------
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/ready")
+    def ready() -> dict[str, Any]:
+        db_configured = job_store is not None or bool(os.environ.get("DATABASE_URL", "").strip())
+        return {
+            "status": "ready" if db_configured else "degraded",
+            "database_configured": db_configured,
+            "auth_enabled": auth_verifier is not None,
+            "uploads_enabled": r2_storage is not None and rag_store is not None,
+            "redis": False,
+            "celery": False,
+        }
+
+    @app.get("/api/v1/models")
+    def list_models() -> dict[str, Any]:
+        registry = get_model_registry()
+        return {
+            "device": registry.device,
+            "models": {
+                "dna": {
+                    "model_id": registry.dna.model_id,
+                    "revision": registry.dna.revision,
+                    "dtype": registry.dna.dtype_name,
+                    "output_dim": registry.dna.output_dim,
+                },
+                "llm": {
+                    "model_id": registry.llm.model_id,
+                    "revision": registry.llm.revision,
+                    "dtype": registry.llm.dtype_name,
+                },
+                "embeddings": {
+                    "model_id": registry.embeddings.model_id,
+                    "revision": registry.embeddings.revision,
+                    "dtype": registry.embeddings.dtype_name,
+                    "output_dim": registry.embeddings.output_dim,
+                },
+                "reranker": {
+                    "model_id": registry.reranker.model_id,
+                    "revision": registry.reranker.revision,
+                    "dtype": registry.reranker.dtype_name,
+                },
+            },
+        }
+
+    # ------------------------------------------------------------------
+    # User profile
+    # ------------------------------------------------------------------
+    @app.get("/api/v1/me")
+    def get_me(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if user is None or workspace_store is None:
+            raise HTTPException(status_code=503, detail="User auth is not configured.")
+        return workspace_store.get_or_upsert_profile(
+            user_id=user.user_id, email=user.email, display_name=user.display_name
+        )
+
+    @app.patch("/api/v1/me")
+    def update_me(
+        body: ProfileUpdateRequest,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if user is None or workspace_store is None:
+            raise HTTPException(status_code=503, detail="User auth is not configured.")
+        updated = workspace_store.update_profile(
+            user_id=user.user_id,
+            display_name=body.display_name,
+            institution=body.institution,
+        )
+        if updated is None:
+            raise HTTPException(status_code=404, detail="Profile not found.")
+        return updated
+
+    # ------------------------------------------------------------------
+    # Team Projects (collaboration)
+    # ------------------------------------------------------------------
+    @app.get("/api/v1/projects")
+    def list_projects(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if user is None or workspace_store is None:
+            raise HTTPException(status_code=503, detail="Workspace store is not configured.")
+        return {"projects": workspace_store.list_user_projects(user.user_id)}
+
+    @app.post("/api/v1/projects", status_code=status.HTTP_201_CREATED)
+    def create_project(
+        body: ProjectCreateRequest,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if user is None or workspace_store is None:
+            raise HTTPException(status_code=503, detail="Workspace store is not configured.")
+        try:
+            return workspace_store.create_project(
+                owner_id=user.user_id,
+                owner_email=user.email,
+                name=body.name,
+                description=body.description,
+            )
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
+    @app.get("/api/v1/projects/{project_id}")
+    def get_project(
+        project_id: int,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if user is None or workspace_store is None:
+            raise HTTPException(status_code=503, detail="Workspace store is not configured.")
+        detail = workspace_store.get_project_detail(project_id=project_id, user_id=user.user_id)
+        if detail is None:
+            raise HTTPException(status_code=404, detail="Project not found or access denied.")
+        return detail
+
+    @app.post("/api/v1/projects/{project_id}/members", status_code=status.HTTP_201_CREATED)
+    def invite_project_member(
+        project_id: int,
+        body: ProjectInviteRequest,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if user is None or workspace_store is None:
+            raise HTTPException(status_code=503, detail="Workspace store is not configured.")
+        try:
+            return workspace_store.invite_member(
+                project_id=project_id,
+                inviter_user_id=user.user_id,
+                email=body.email,
+                role=body.role,
+            )
+        except PermissionError as error:
+            raise HTTPException(status_code=403, detail=str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
+    # ------------------------------------------------------------------
+    # Research runs & history
+    # ------------------------------------------------------------------
+    @app.get("/api/v1/research")
+    def list_research(
+        project_id: int | None = Query(default=None),
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if user is None or workspace_store is None:
+            raise HTTPException(status_code=503, detail="Workspace store is not configured.")
+        try:
+            sessions = workspace_store.list_research_sessions(
+                user_id=user.user_id, project_id=project_id
+            )
+        except PermissionError as error:
+            raise HTTPException(status_code=403, detail=str(error)) from error
+        return {"sessions": sessions}
+
+    @app.post(
+        "/api/v1/research",
+        response_model=JobAcceptedResponse,
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    def submit_research(
+        raw_payload: dict[str, Any],
+        authorization: str | None = Header(default=None),
+    ) -> JobAcceptedResponse:
+        user = _require_user(authorization)
+        payload = dict(raw_payload)
+        raw_project_id = payload.pop("project_id", None)
+        project_id: int | None = int(raw_project_id) if raw_project_id not in (None, "") else None
+
+        if project_id is not None and user is not None and workspace_store is not None:
+            role = workspace_store.get_user_project_role(project_id=project_id, user_id=user.user_id)
+            if role not in {"owner", "editor"}:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only project owners or editors can start runs in this project.",
+                )
+
+        try:
+            parsed = ResearchRequestAdapter.validate_python(payload)
+        except ValidationError as error:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=error.errors(include_url=False),
+            ) from error
+
+        if job_store is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Database job store is not configured yet (set DATABASE_URL).",
+            )
+
+        input_type, question, organism, assembly = _extract_request_fields(parsed)
+        create_kwargs: dict[str, Any] = {
+            "input_type": input_type,
+            "research_question": question,
+            "request_payload": payload,
+            "organism": organism,
+            "genome_assembly": assembly,
+        }
+        if user is not None or project_id is not None:
+            create_kwargs["user_id"] = user.user_id if user else None
+            create_kwargs["project_id"] = project_id
+        created = job_store.create_research_job(**create_kwargs)
+
+        published = False
+        if queue_publisher is not None:
+            queue_publisher(
+                {
+                    "job_id": created.job_id,
+                    "research_id": created.research_id,
+                    "job_type": "research",
+                    "input_type": input_type,
+                }
+            )
+            published = True
+
+        return JobAcceptedResponse(
+            research_id=created.research_id,
+            job_id=created.job_id,
+            status=created.status,
+            queue_published=published,
+            project_id=project_id,
+        )
+
+    @app.get("/api/v1/research/{research_id}")
+    def get_research(
+        research_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if job_store is None:
+            raise HTTPException(status_code=503, detail="Database job store is not configured.")
+        _check_research_access(research_id, user)
+        info = job_store.get_research_status(research_id)
+        if info is None:
+            raise HTTPException(status_code=404, detail=f"Research session '{research_id}' not found.")
+        return info
+
+    @app.get("/api/v1/research/{research_id}/events")
+    def get_research_events(
+        research_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if job_store is None:
+            raise HTTPException(status_code=503, detail="Database job store is not configured.")
+        _check_research_access(research_id, user)
+        if job_store.get_research_status(research_id) is None:
+            raise HTTPException(status_code=404, detail=f"Research session '{research_id}' not found.")
+        return {"research_id": research_id, "events": job_store.get_research_events(research_id)}
+
+    @app.get("/api/v1/research/{research_id}/report")
+    def get_research_report(
+        research_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if job_store is None:
+            raise HTTPException(status_code=503, detail="Database job store is not configured.")
+        _check_research_access(research_id, user)
+        report = job_store.get_research_report(research_id)
+        if report is not None:
+            return report
+        info = job_store.get_research_status(research_id)
+        if info is None:
+            raise HTTPException(status_code=404, detail=f"Research session '{research_id}' not found.")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Report not ready yet (current status: {info['status']}).",
+        )
+
+    @app.post("/api/v1/research/{research_id}/cancel")
+    def cancel_research(
+        research_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if job_store is None:
+            raise HTTPException(status_code=503, detail="Database job store is not configured.")
+        _check_research_access(research_id, user)
+        cancelled = job_store.cancel_research(research_id)
+        if not cancelled:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"No queued or running session found for '{research_id}'.",
+            )
+        return {"research_id": research_id, "status": "cancelled"}
+
+    # ------------------------------------------------------------------
+    # Knowledge base & async document upload (R2 + Queue -> Worker)
+    # ------------------------------------------------------------------
+    @app.get("/api/v1/literature/documents")
+    def list_documents(
+        project_id: int | None = Query(default=None),
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if user is None or workspace_store is None:
+            raise HTTPException(status_code=503, detail="Workspace store is not configured.")
+        try:
+            docs = workspace_store.list_accessible_documents(
+                user_id=user.user_id, project_id=project_id
+            )
+        except PermissionError as error:
+            raise HTTPException(status_code=403, detail=str(error)) from error
+        return {"documents": docs}
+
+    @app.post("/api/v1/literature/ingest", status_code=status.HTTP_202_ACCEPTED)
+    async def upload_document(
+        file: UploadFile = File(...),
+        project_id: str | None = Form(default=None),
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if r2_storage is None or rag_store is None or job_store is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Document upload storage is not configured (check R2 and DATABASE_URL).",
+            )
+
+        filename = Path(file.filename or "upload").name
+        suffix = Path(filename).suffix.lower()
+        if suffix not in SUPPORTED_EXTENSIONS:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    f"Unsupported file type '{suffix}'. Allowed: "
+                    f"{', '.join(sorted(SUPPORTED_EXTENSIONS))}."
+                ),
+            )
+
+        parsed_project_id: int | None = None
+        if project_id not in (None, ""):
+            try:
+                parsed_project_id = int(str(project_id))
+            except ValueError as error:
+                raise HTTPException(status_code=422, detail="Invalid project_id.") from error
+            if user is not None and workspace_store is not None:
+                role = workspace_store.get_user_project_role(
+                    project_id=parsed_project_id, user_id=user.user_id
+                )
+                if role not in {"owner", "editor"}:
+                    raise HTTPException(
+                        status_code=403,
+                        detail="Only project owners or editors can upload documents here.",
+                    )
+
+        data = await file.read()
+        if not data:
+            raise HTTPException(status_code=422, detail="Uploaded file is empty.")
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail="File is too large (maximum 20 MB per document).",
+            )
+
+        prefix = (
+            f"projects/{parsed_project_id}"
+            if parsed_project_id is not None
+            else f"users/{user.user_id}" if user else "uploads"
+        )
+        stored = r2_storage.upload_bytes(
+            data,
+            filename=filename,
+            prefix=prefix,
+            content_type=file.content_type or None,
+        )
+        uploaded_file_id = rag_store.upsert_uploaded_file(
+            bucket_name=stored.bucket_name,
+            object_key=stored.object_key,
+            original_filename=stored.original_filename,
+            content_type=stored.content_type,
+            size_bytes=stored.size_bytes,
+            checksum_sha256=stored.checksum_sha256,
+            user_id=user.user_id if user else None,
+            project_id=parsed_project_id,
+        )
+        job_id = job_store.create_ingest_job(
+            uploaded_file_id=uploaded_file_id,
+            object_key=stored.object_key,
+            filename=stored.original_filename,
+            content_type=stored.content_type,
+            checksum_sha256=stored.checksum_sha256,
+            user_id=user.user_id if user else None,
+            project_id=parsed_project_id,
+        )
+
+        published = False
+        if queue_publisher is not None:
+            queue_publisher(
+                {
+                    "job_id": job_id,
+                    "job_type": "literature_ingest",
+                    "uploaded_file_id": uploaded_file_id,
+                    "project_id": parsed_project_id,
+                }
+            )
+            published = True
+
+        return {
+            "job_id": job_id,
+            "uploaded_file_id": uploaded_file_id,
+            "filename": stored.original_filename,
+            "project_id": parsed_project_id,
+            "status": "queued",
+            "queue_published": published,
+        }
+
+    @app.get("/api/v1/literature/ingest/{job_id}")
+    def get_ingest_status(
+        job_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        _require_user(authorization)
+        if job_store is None:
+            raise HTTPException(status_code=503, detail="Database job store is not configured.")
+        info = job_store.get_job_status(job_id)
+        if info is None:
+            raise HTTPException(status_code=404, detail=f"Ingest job '{job_id}' not found.")
+        return info
+
+    @app.get("/api/v1/literature/search")
+    def search_literature(
+        q: str = Query(min_length=1),
+        top_k: int = Query(default=5, ge=1, le=20),
+        project_id: int | None = Query(default=None),
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if rag_store is None or embedder is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Literature search store is not configured yet.",
+            )
+        allowed_projects: list[int] | None = None
+        if project_id is not None:
+            if user is not None and workspace_store is not None:
+                if workspace_store.get_user_project_role(project_id=project_id, user_id=user.user_id) is None:
+                    raise HTTPException(status_code=403, detail="No access to this project.")
+            allowed_projects = [project_id]
+        elif user is not None and workspace_store is not None:
+            allowed_projects = workspace_store.get_active_project_ids(user.user_id)
+
+        res = rag_store.hybrid_search(
+            q,
+            embedder,
+            reranker=reranker,
+            final_top_k=top_k,
+            owner_user_id=user.user_id if user else None,
+            allowed_project_ids=allowed_projects,
+            include_shared_samples=True,
+        )
+        return {
+            "retrieval_run_id": res.retrieval_run_id,
+            "query": res.query_text,
+            "duration_ms": res.duration_ms,
+            "passages": [p.__dict__ for p in res.passages],
+        }
+
+    @app.post("/api/v1/files/upload-url")
+    def create_upload_url(payload: UploadUrlRequest) -> dict[str, Any]:
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail="Use POST /api/v1/literature/ingest to upload PDF/XML/TXT/MD files directly.",
+        )
+
+    return app
+
+
+def _build_default_app() -> FastAPI:
+    """Create default FastAPI app; connect to Supabase only when BIOMIND_EAGER_DB=1."""
+    load_dotenv()
+    database_url = os.environ.get("DATABASE_URL", "").strip()
+    if not database_url or os.environ.get("BIOMIND_EAGER_DB", "0") != "1":
+        return create_app()
+    return build_live_app(database_url)
+
+
+def build_live_app(database_url: str | None = None) -> FastAPI:
+    """Build live FastAPI app wired to Supabase Auth/Postgres, R2, and Cloudflare Queues."""
+    load_dotenv()
+    url = (database_url or os.environ.get("DATABASE_URL", "")).strip()
+    if not url:
+        raise ValueError("DATABASE_URL is required for build_live_app().")
+
+    import psycopg
+
+    from biomind.persistence import R2Config, R2Storage, build_r2_client
+    from biomind.persistence.jobs import PostgresJobStore
+    from biomind.persistence.workspace import PostgresWorkspaceStore
+    from biomind.rag.embeddings import BgeTextEmbedder
+    from biomind.rag.reranking import BgeReranker
+    from biomind.rag.retrieval import PostgresRAGStore
+
+    conn = psycopg.connect(url, autocommit=False)
+
+    publisher: Callable[[dict[str, Any]], None] | None = None
+    try:
+        from apps.worker.app.queue_consumer import CloudflareQueueConfig, CloudflareQueuePullClient
+
+        publisher = CloudflareQueuePullClient(CloudflareQueueConfig.from_env()).push
+    except ValueError:
+        publisher = None
+
+    r2_storage = None
+    try:
+        r2_cfg = R2Config.from_env()
+        r2_storage = R2Storage(build_r2_client(r2_cfg), r2_cfg.bucket_name)
+    except ValueError:
+        r2_storage = None
+
+    verifier = SupabaseTokenVerifier()
+    auth_verifier = verifier if (verifier.supabase_url and verifier.publishable_key) else None
+
+    return create_app(
+        job_store=PostgresJobStore(conn),
+        workspace_store=PostgresWorkspaceStore(conn),
+        auth_verifier=auth_verifier,
+        queue_publisher=publisher,
+        r2_storage=r2_storage,
+        rag_store=PostgresRAGStore(conn),
+        embedder=BgeTextEmbedder(),
+        reranker=BgeReranker(),
+    )
+
+
+app = _build_default_app()

@@ -1,0 +1,35 @@
+# BioMind FastAPI backend image (no Redis, no Celery).
+# Note: Build from repository root: docker build -f docker/Dockerfile.api -t biomind-api .
+
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_LINK_MODE=copy \
+    BIOMIND_EAGER_DB=1 \
+    BIOMIND_DEVICE=cpu
+
+WORKDIR /app
+
+# Install uv for reproducible dependency installation from uv.lock.
+COPY --from=ghcr.io/astral-sh/uv:0.6.14 /uv /usr/local/bin/uv
+
+COPY pyproject.toml uv.lock README.md ./
+RUN uv sync --frozen --no-dev --no-install-project
+
+COPY biomind ./biomind
+COPY apps/api ./apps/api
+COPY apps/worker ./apps/worker
+COPY migrations ./migrations
+
+# Non-root runtime user.
+RUN useradd --create-home --shell /usr/sbin/nologin biomind \
+    && chown -R biomind:biomind /app
+USER biomind
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD /app/.venv/bin/python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+
+CMD ["/app/.venv/bin/uvicorn", "apps.api.app.main:app", "--host", "0.0.0.0", "--port", "8000"]

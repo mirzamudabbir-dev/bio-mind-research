@@ -1,0 +1,36 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Local caches and tooling
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Local model weights and snapshots (never commit)
+models/
+
+# Private genomic inputs, uploads, and generated artifacts
+data/private/
+data/uploads/
+data/artifacts/
+data/raw/
+
+# Frontend dependencies and build output
+apps/frontend/node_modules/
+apps/frontend/dist/
+*.tsbuildinfo
+
