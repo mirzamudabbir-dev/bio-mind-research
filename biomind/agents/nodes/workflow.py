@@ -66,6 +66,8 @@ class WorkflowDependencies:
     dna_encoder: Any = None
     blast_adapter: Any = None
     variant_adapter: Any = None
+    clinvar_adapter: Any = None
+    gnomad_adapter: Any = None
     retriever: Any = None
     reranker: Any = None
     llm: Any = None
@@ -356,6 +358,133 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
             )
             warnings.append(f"Ensembl VEP lookup unavailable: {error}")
 
+        # ClinVar lookup (review stars, clinical submissions, conflicts).
+        if deps.clinvar_adapter is not None:
+            try:
+                if rep == "rsid":
+                    cv_res = deps.clinvar_adapter.lookup_rsid(
+                        var_input["rsid"], genome_assembly=assembly
+                    )
+                elif rep == "hgvs":
+                    cv_res = deps.clinvar_adapter.lookup_hgvs(
+                        var_input["hgvs"], genome_assembly=assembly
+                    )
+                elif rep == "genomic":
+                    cv_res = deps.clinvar_adapter.lookup_genomic_coordinate(
+                        chromosome=var_input["chromosome"],
+                        position=var_input["position"],
+                        genome_assembly=assembly,
+                    )
+                else:
+                    cv_res = None
+
+                if cv_res is not None:
+                    annotations.append(
+                        {
+                            "status": cv_res.status,
+                            "input_identifier": cv_res.input_identifier,
+                            "source_name": cv_res.source_name,
+                            "source_url": cv_res.source_url,
+                            "genome_assembly": cv_res.genome_assembly or assembly,
+                            "has_conflicting_clinical_records": cv_res.has_conflicting_clinical_records,
+                            "retrieved_at": cv_res.retrieved_at,
+                            "note": cv_res.note,
+                            "clinvar_records": [
+                                {
+                                    "variation_id": rec.variation_id,
+                                    "accession": rec.accession,
+                                    "title": rec.title,
+                                    "genes": list(rec.genes),
+                                    "clinical_significance": rec.clinical_significance,
+                                    "review_status": rec.review_status,
+                                    "review_stars": rec.review_stars,
+                                    "has_conflict": rec.has_conflict,
+                                    "last_evaluated": rec.last_evaluated,
+                                    "traits": list(rec.traits),
+                                    "source_url": rec.source_url,
+                                }
+                                for rec in cv_res.records
+                            ],
+                        }
+                    )
+                    if cv_res.status != "annotated":
+                        warnings.append(cv_res.note)
+                    if cv_res.has_conflicting_clinical_records:
+                        warnings.append(
+                            f"ClinVar reports conflicting interpretations for {cv_res.input_identifier}."
+                        )
+            except ExternalServiceError as error:
+                errors.append(
+                    _error_record(
+                        "variant_annotation.clinvar",
+                        error,
+                        retryable=error.retryable,
+                        category="external_service_error",
+                    )
+                )
+                warnings.append(f"ClinVar lookup unavailable: {error}")
+
+        # gnomAD lookup (population allele frequencies — never proof of pathogenicity).
+        if deps.gnomad_adapter is not None:
+            try:
+                if rep == "genomic":
+                    gn_res = deps.gnomad_adapter.lookup_variant_id(
+                        chromosome=var_input["chromosome"],
+                        position=var_input["position"],
+                        reference_allele=var_input["reference_allele"],
+                        alternate_allele=var_input["alternate_allele"],
+                        genome_assembly=assembly,
+                    )
+                elif rep == "rsid":
+                    gn_res = deps.gnomad_adapter.lookup_rsid(
+                        var_input["rsid"], genome_assembly=assembly
+                    )
+                else:
+                    gn_res = None
+
+                if gn_res is not None:
+                    annotations.append(
+                        {
+                            "status": gn_res.status,
+                            "input_identifier": gn_res.input_identifier,
+                            "variant_id": gn_res.variant_id,
+                            "dataset": gn_res.dataset,
+                            "source_name": gn_res.source_name,
+                            "source_url": gn_res.source_url,
+                            "genome_assembly": gn_res.genome_assembly,
+                            "allele_count": gn_res.allele_count,
+                            "allele_number": gn_res.allele_number,
+                            "allele_frequency": gn_res.allele_frequency,
+                            "homozygote_count": gn_res.homozygote_count,
+                            "exome_af": gn_res.exome_af,
+                            "genome_af": gn_res.genome_af,
+                            "populations": [
+                                {
+                                    "population_id": p.population_id,
+                                    "allele_count": p.allele_count,
+                                    "allele_number": p.allele_number,
+                                    "allele_frequency": p.allele_frequency,
+                                }
+                                for p in gn_res.populations
+                            ],
+                            "has_conflicting_clinical_records": False,
+                            "retrieved_at": gn_res.retrieved_at,
+                            "note": gn_res.note,
+                        }
+                    )
+                    if gn_res.status != "annotated":
+                        warnings.append(gn_res.note)
+            except ExternalServiceError as error:
+                errors.append(
+                    _error_record(
+                        "variant_annotation.gnomad",
+                        error,
+                        retryable=error.retryable,
+                        category="external_service_error",
+                    )
+                )
+                warnings.append(f"gnomAD lookup unavailable: {error}")
+
         return {
             "variant_annotations": annotations,
             "branch_warnings_var": warnings,
@@ -506,6 +635,46 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
         for ann in state.get("variant_annotations") or []:
             if ann.get("status") != "annotated":
                 continue
+            source_name = ann.get("source_name", "Unknown source")
+
+            if source_name == "ClinVar":
+                for rec in ann.get("clinvar_records") or []:
+                    acc = rec.get("accession") or rec.get("variation_id")
+                    genes_cv = ", ".join(rec.get("genes") or []) or "no gene symbol"
+                    cls_label = rec.get("clinical_significance") or "not reported"
+                    stars = rec.get("review_stars", 0)
+                    rstat = rec.get("review_status") or "review status not reported"
+                    eval_dt = rec.get("last_evaluated") or "date unknown"
+                    traits = ", ".join(rec.get("traits") or [])
+                    trait_part = f"; traits: {traits}" if traits else ""
+                    db_facts.append(
+                        f"ClinVar {acc} ({genes_cv}; {ann.get('genome_assembly')}): "
+                        f"{cls_label} ({stars}/4 review stars — {rstat}; "
+                        f"last evaluated {eval_dt}{trait_part}; "
+                        f"retrieved {ann.get('retrieved_at', 'unknown')})."
+                    )
+                continue
+
+            if source_name == "gnomAD":
+                af = ann.get("allele_frequency")
+                af_str = f"{af:.6g}" if isinstance(af, (int, float)) else "not reported"
+                ac = ann.get("allele_count")
+                an = ann.get("allele_number")
+                hom = ann.get("homozygote_count")
+                pop_bits = [
+                    f"{p['population_id']}={p['allele_frequency']:.4g}"
+                    for p in (ann.get("populations") or [])[:4]
+                    if isinstance(p.get("allele_frequency"), (int, float))
+                ]
+                pop_part = f"; top populations: {', '.join(pop_bits)}" if pop_bits else ""
+                db_facts.append(
+                    f"gnomAD {ann.get('dataset')} ({ann.get('variant_id') or ann.get('input_identifier')}; "
+                    f"{ann.get('genome_assembly')}): overall AF={af_str} "
+                    f"(AC={ac}, AN={an}, homozygotes={hom}{pop_part}; "
+                    f"retrieved {ann.get('retrieved_at', 'unknown')}; rarity is not proof of pathogenicity)."
+                )
+                continue
+
             genes = sorted(
                 {
                     tc["gene_symbol"]
@@ -515,7 +684,7 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
             )
             gene_text = ", ".join(genes) if genes else "no gene symbol reported"
             db_facts.append(
-                f"{ann['source_name']} ({ann['genome_assembly']}) for {ann['input_identifier']}: "
+                f"{source_name} ({ann['genome_assembly']}) for {ann['input_identifier']}: "
                 f"genes=[{gene_text}], consequence={ann.get('most_severe_consequence') or 'unknown'} "
                 f"(retrieved {ann.get('retrieved_at', 'unknown')})."
             )

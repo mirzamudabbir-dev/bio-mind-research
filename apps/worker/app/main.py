@@ -24,7 +24,11 @@ from apps.worker.app.queue_consumer import CloudflareQueueConfig, CloudflareQueu
 from biomind.agents import build_biomind_graph, create_postgres_checkpointer
 from biomind.agents.nodes import WorkflowDependencies
 from biomind.bioinformatics.alignment import NcbiBlastAdapter
-from biomind.bioinformatics.variants import EnsemblVariantAdapter
+from biomind.bioinformatics.variants import (
+    ClinVarAdapter,
+    EnsemblVariantAdapter,
+    GnomadAdapter,
+)
 from biomind.env import load_dotenv
 from biomind.models.dna import DnaBert2Encoder
 from biomind.models.llm import QwenTextGenerator
@@ -57,6 +61,8 @@ def _build_worker_context():
         "dna_encoder": DnaBert2Encoder(),
         "blast_adapter": NcbiBlastAdapter(database="nt"),
         "variant_adapter": EnsemblVariantAdapter(),
+        "clinvar_adapter": ClinVarAdapter(),
+        "gnomad_adapter": GnomadAdapter(),
         "embedder": BgeTextEmbedder(),
         "reranker": BgeReranker(),
         "llm": QwenTextGenerator(),
@@ -120,6 +126,8 @@ def _make_graph_factory(workspace_store, rag_store, checkpointer, models):
             dna_encoder=models["dna_encoder"],
             blast_adapter=models["blast_adapter"],
             variant_adapter=models["variant_adapter"],
+            clinvar_adapter=models["clinvar_adapter"],
+            gnomad_adapter=models["gnomad_adapter"],
             retriever=retriever,
             reranker=models["reranker"],
             llm=models["llm"],

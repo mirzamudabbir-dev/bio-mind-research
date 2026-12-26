@@ -68,17 +68,19 @@ BioMind is **already MVP-complete** for a live demo, major project submission, o
 ## 4. Remaining (Not Built Yet)
 
 ### A. Engineering gaps from Build Guide & Addendum
-- **Extra variant/gene database adapters:**
-  - Dedicated **ClinVar** adapter (clinical submissions, review status/stars, conflicting interpretations).
-  - Dedicated **gnomAD** adapter (population allele frequencies).
-  - Dedicated **dbSNP** adapter (canonical rsID lookup/metadata).
-  - Dedicated **GTEx** adapter (tissue-specific gene expression).
+- [x] **Extra variant/gene database adapters:**
+  - [x] Dedicated **ClinVar** adapter (clinical submissions, 0–4 review stars, conflicting interpretations).
+  - [x] Dedicated **gnomAD** adapter (combined exome + genome population allele frequencies, `gnomad_r4` / `gnomad_r2_1`).
+  - [ ] Dedicated **dbSNP** adapter (canonical rsID lookup/metadata).
+  - [ ] Dedicated **GTEx** adapter (tissue-specific gene expression).
 - **Standalone API endpoints (Section 10 of Build Guide):**
   - `POST /api/v1/sequences/analyze` & `GET /api/v1/sequences/{analysis_id}`
   - `POST /api/v1/variants/annotate` & `GET /api/v1/variants/{identifier}`
   - `GET /api/v1/files/{file_id}` (and `POST /api/v1/files/upload-url` currently returns `501` because direct upload uses `POST /api/v1/literature/ingest`)
 - **Live literature search on Modal CPU API:** `GET /api/v1/literature/search` is currently disabled (`embedder=None`) on the lightweight 512 MB API container to avoid pulling PyTorch into it.
 - **Batch bioinformatics input:** `.vcf` file upload and parsing (`cyvcf2`) plus BioPython helper utilities.
+- [x] **Report export formats (client-side):** Download any report as **PDF**, **CSV (Excel-ready UTF-8 BOM)**, **TSV**, **Markdown (`.md`)**, **BibTeX (`.bib`)**, or **JSON**, plus a dedicated full-page **Report view**.
+- [x] **Dedicated ClinVar + gnomAD adapters** wired into LangGraph, conflict verification, and Modal T4 worker.
 - **Storage & DB polish:**
   - Save generated report JSON/PDF exports to Cloudflare R2 (`report_r2_key`) with short-lived signed download URLs.
   - `model_predictions` table (only needed once fine-tuned prediction heads exist).
