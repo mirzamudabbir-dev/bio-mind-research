@@ -25,7 +25,7 @@ import { ProjectsPanel } from "./components/ProjectsPanel";
 import { ReportView } from "./components/ReportView";
 import { isSupabaseConfigured, supabase } from "./supabase";
 
-type NavPage = "research" | "history" | "projects" | "knowledge";
+type NavPage = "research" | "history" | "projects" | "knowledge" | "report";
 
 const MODES: Array<{ id: InputMode; label: string; help: string }> = [
   { id: "sequence", label: "DNA Sequence", help: "Plain letters or FASTA text" },
@@ -108,6 +108,10 @@ function WorkspaceShell({ session }: { session: Session | null }) {
 
   // Active job state
   const [activeResearchId, setActiveResearchId] = useState<string | null>(null);
+  const [reportRefreshKey, setReportRefreshKey] = useState(0);
+  const [reportReturnPage, setReportReturnPage] = useState<"history" | "projects" | "research">("history");
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
   const [jobStatus, setJobStatus] = useState<ResearchStatusResponse | null>(null);
   const [events, setEvents] = useState<JobEvent[]>([]);
   const [report, setReport] = useState<ReportEnvelope | null>(null);
@@ -159,20 +163,35 @@ function WorkspaceShell({ session }: { session: Session | null }) {
 
         if (statusResp.status === "completed") {
           const env = await fetchResearchReport(activeResearchId);
-          if (!stopped && env) {
+          if (stopped) return;
+          if (env) {
             setReport(env);
+            setReportError(null);
             setAnnouncement("Your research report is ready.");
             loadWorkspaceData();
+          } else {
+            setReportError("This run is marked completed, but no report file was returned yet.");
           }
+          setReportLoading(false);
           stopped = true;
         } else if (statusResp.status === "failed" || statusResp.status === "cancelled") {
+          setReportLoading(false);
+          setReportError(
+            statusResp.last_error ||
+              `This research run ${statusResp.status} before a report could be generated.`,
+          );
           setAnnouncement(`Research job ${statusResp.status}.`);
           loadWorkspaceData();
           stopped = true;
+        } else {
+          setReportLoading(false);
         }
       } catch (err) {
         if (!stopped) {
-          setSubmitError(err instanceof Error ? err.message : "Could not check job status.");
+          const message = err instanceof Error ? err.message : "Could not check job status.";
+          setSubmitError(message);
+          setReportError(message);
+          setReportLoading(false);
         }
       }
     };
@@ -186,13 +205,22 @@ function WorkspaceShell({ session }: { session: Session | null }) {
       stopped = true;
       window.clearInterval(timer);
     };
-  }, [activeResearchId]);
+  }, [activeResearchId, reportRefreshKey]);
 
   const handleOpenSavedReport = async (researchId: string) => {
-    setPage("research");
+    if (page === "history" || page === "projects" || page === "research") {
+      setReportReturnPage(page);
+    }
+    setPage("report");
     setSubmitError(null);
+    setReportError(null);
     setReport(null);
+    setJobStatus(null);
+    setEvents([]);
+    setReportLoading(true);
     setActiveResearchId(researchId);
+    setReportRefreshKey((n) => n + 1);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleReuseInputs = (item: SavedSessionItem) => {
@@ -465,7 +493,7 @@ function WorkspaceShell({ session }: { session: Session | null }) {
               type="button"
               onClick={() => setPage(id)}
               className={`whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition ${
-                page === id
+                page === id || (page === "report" && reportReturnPage === id)
                   ? "border-teal-700 text-teal-800"
                   : "border-transparent text-slate-600 hover:text-slate-900"
               }`}
@@ -580,6 +608,89 @@ function WorkspaceShell({ session }: { session: Session | null }) {
         )}
 
         {page === "knowledge" && <KnowledgeBasePanel projects={projects} />}
+
+        {page === "report" && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setPage(reportReturnPage)}
+                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                ← Back to{" "}
+                {reportReturnPage === "projects"
+                  ? "Projects"
+                  : reportReturnPage === "research"
+                    ? "New Research"
+                    : "My Research"}
+              </button>
+              <div className="flex items-center gap-2">
+                {activeResearchId && (
+                  <span className="font-mono text-xs text-slate-500">{activeResearchId}</span>
+                )}
+                {(() => {
+                  const match = history.find((item) => item.research_id === activeResearchId);
+                  return match ? (
+                    <button
+                      type="button"
+                      onClick={() => handleReuseInputs(match)}
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      Reuse inputs
+                    </button>
+                  ) : null;
+                })()}
+              </div>
+            </div>
+
+            {reportError && (
+              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+                {reportError}
+              </div>
+            )}
+
+            {reportLoading && !report && (
+              <div role="status" className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600 shadow-xs">
+                Loading report…
+              </div>
+            )}
+
+            {report && <ReportView envelope={report} />}
+
+            {jobStatus && (
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-semibold text-slate-900">Run Details & Progress</h2>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      ID: <span className="font-mono">{jobStatus.research_id}</span> · Status:{" "}
+                      <strong className="uppercase">{jobStatus.status}</strong>
+                    </p>
+                  </div>
+                  {(jobStatus.status === "queued" || jobStatus.status === "running") && (
+                    <button
+                      type="button"
+                      onClick={handleCancel}
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      Cancel job
+                    </button>
+                  )}
+                </div>
+                {events.length > 0 && (
+                  <ol className="mt-4 space-y-2 border-l-2 border-slate-200 pl-4 text-sm text-slate-700">
+                    {events.map((ev, idx) => (
+                      <li key={`${idx}-${ev.created_at}`}>
+                        <span className="font-medium capitalize text-slate-900">{ev.event_type}</span>
+                        {ev.stage ? ` (${ev.stage})` : ""}: {ev.message}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
+            )}
+          </div>
+        )}
 
         {page === "research" && (
           <>
@@ -886,7 +997,24 @@ function WorkspaceShell({ session }: { session: Session | null }) {
               </section>
             )}
 
-            {report && <ReportView envelope={report} />}
+            {report && (
+              <div className="space-y-3">
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReportReturnPage("research");
+                      setPage("report");
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Open full report view
+                  </button>
+                </div>
+                <ReportView envelope={report} />
+              </div>
+            )}
           </>
         )}
       </main>
