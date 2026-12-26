@@ -73,11 +73,13 @@ BioMind is **already MVP-complete** for a live demo, major project submission, o
   - [x] Dedicated **gnomAD** adapter (combined exome + genome population allele frequencies, `gnomad_r4` / `gnomad_r2_1`).
   - [ ] Dedicated **dbSNP** adapter (canonical rsID lookup/metadata).
   - [ ] Dedicated **GTEx** adapter (tissue-specific gene expression).
-- **Standalone API endpoints (Section 10 of Build Guide):**
-  - `POST /api/v1/sequences/analyze` & `GET /api/v1/sequences/{analysis_id}`
-  - `POST /api/v1/variants/annotate` & `GET /api/v1/variants/{identifier}`
-  - `GET /api/v1/files/{file_id}` (and `POST /api/v1/files/upload-url` currently returns `501` because direct upload uses `POST /api/v1/literature/ingest`)
-- **Live literature search on Modal CPU API:** `GET /api/v1/literature/search` is currently disabled (`embedder=None`) on the lightweight 512 MB API container to avoid pulling PyTorch into it.
+- [x] **Standalone API endpoints (Section 10 of Build Guide — Tier 2 #3):**
+  - [x] `POST /api/v1/sequences/analyze` & `GET /api/v1/sequences/{analysis_id}`
+  - [x] `POST /api/v1/variants/annotate` & `GET /api/v1/variants/{identifier}`
+  - [x] `GET /api/v1/files/{file_id}` (metadata + 5-min signed R2 URL; `POST /api/v1/files/upload-url` stays `501` in favor of direct upload)
+- [x] **Live literature search on Modal (Tier 2 #2):** `GET /api/v1/literature/search` delegates to scale-to-0 CPU function `search_literature_remote` (uses cached `BGE-small` + `BGE-reranker` FP32 on CPU, \$0 idle, zero GPU billing) with full UI search panel in **Knowledge Base**.
+- [x] **Direct PubMed / Europe PMC paper importer (Tier 2 #1):** `GET /api/v1/literature/europepmc/search` + `POST /api/v1/literature/import` (full-text JATS XML for open-access PMCIDs, structured abstract XML fallback) wired into **Knowledge Base** → R2 → Queue → Worker.
+- [x] **Modal T4 latency & credit cost benchmark (Tier 2 #4):** `scripts/benchmark_modal_t4.py` + saved summary in `docs/benchmarks/modal_t4_baseline.json`.
 - **Batch bioinformatics input:** `.vcf` file upload and parsing (`cyvcf2`) plus BioPython helper utilities.
 - [x] **Report export formats (client-side):** Download any report as **PDF**, **CSV (Excel-ready UTF-8 BOM)**, **TSV**, **Markdown (`.md`)**, **BibTeX (`.bib`)**, or **JSON**, plus a dedicated full-page **Report view**.
 - [x] **Dedicated ClinVar + gnomAD adapters** wired into LangGraph, conflict verification, and Modal T4 worker.

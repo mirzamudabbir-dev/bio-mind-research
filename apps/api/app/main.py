@@ -19,10 +19,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ValidationError
 
 from biomind.auth import AuthenticatedUser, AuthenticationError, SupabaseTokenVerifier
+from biomind.bioinformatics.errors import ExternalServiceError
 from biomind.env import load_dotenv
 from biomind.models.config import get_model_registry
+from biomind.rag.ingestion.europepmc import EuropePmcAdapter
 from biomind.rag.parsing import SUPPORTED_EXTENSIONS
-from biomind.schemas import ResearchRequestAdapter
+from biomind.schemas import ResearchRequestAdapter, SequenceRequest, VariantRequest
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB cap per uploaded paper
 
@@ -55,6 +57,30 @@ class UploadUrlRequest(BaseModel):
     content_type: str = Field(default="application/octet-stream")
 
 
+class PaperImportRequest(BaseModel):
+    identifier: str = Field(min_length=3, max_length=128)
+    project_id: int | None = None
+
+
+class StandaloneSequenceRequest(BaseModel):
+    sequence: str = Field(min_length=1)
+    sequence_format: str = Field(default="auto")
+    organism: str | None = None
+    genome_assembly: str | None = None
+    research_question: str = Field(
+        default="Analyze this DNA sequence and report verified genomic matches and evidence."
+    )
+    project_id: int | None = None
+
+
+class StandaloneVariantRequest(BaseModel):
+    variant: dict[str, Any]
+    research_question: str = Field(
+        default="Annotate this genetic variant across Ensembl, ClinVar, and gnomAD."
+    )
+    project_id: int | None = None
+
+
 def _extract_request_fields(parsed: Any) -> tuple[str, str, str | None, str | None]:
     input_type = parsed.input_type
     question = parsed.research_question
@@ -85,6 +111,8 @@ def create_app(
     rag_store: Any = None,
     embedder: Any = None,
     reranker: Any = None,
+    europepmc_adapter: Any = None,
+    search_handler: Callable[..., dict[str, Any]] | None = None,
 ) -> FastAPI:
     """Create the BioMind FastAPI app with injectable stores for clean testing."""
     app = FastAPI(
@@ -638,6 +666,101 @@ def create_app(
             raise HTTPException(status_code=404, detail=f"Ingest job '{job_id}' not found.")
         return info
 
+    @app.get("/api/v1/literature/europepmc/search")
+    def search_europepmc(
+        q: str = Query(min_length=2),
+        limit: int = Query(default=8, ge=1, le=20),
+        open_access_only: bool = Query(default=True),
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        _require_user(authorization)
+        adapter = europepmc_adapter or EuropePmcAdapter()
+        try:
+            hits = adapter.search(q, limit=limit, open_access_only=open_access_only)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+        except ExternalServiceError as error:
+            raise HTTPException(status_code=502, detail=f"Europe PMC error: {error}") from error
+        return {"query": q, "results": [h.__dict__ for h in hits]}
+
+    @app.post("/api/v1/literature/import", status_code=status.HTTP_202_ACCEPTED)
+    def import_europepmc_paper(
+        body: PaperImportRequest,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if r2_storage is None or rag_store is None or job_store is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Document import storage is not configured (check R2 and DATABASE_URL).",
+            )
+        if body.project_id is not None and user is not None and workspace_store is not None:
+            role = workspace_store.get_user_project_role(project_id=body.project_id, user_id=user.user_id)
+            if role not in {"owner", "editor"}:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Only project owners or editors can import papers into this project.",
+                )
+
+        adapter = europepmc_adapter or EuropePmcAdapter()
+        try:
+            paper = adapter.fetch_paper(body.identifier)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+        except LookupError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except ExternalServiceError as error:
+            raise HTTPException(status_code=502, detail=f"Europe PMC error: {error}") from error
+
+        prefix = f"projects/{body.project_id}" if body.project_id else f"users/{user.user_id if user else 'anon'}"
+        stored = r2_storage.upload_bytes(
+            paper.content_bytes,
+            filename=paper.filename,
+            prefix=prefix,
+            content_type=paper.content_type,
+        )
+        uploaded_file_id = rag_store.upsert_uploaded_file(
+            bucket_name=stored.bucket_name,
+            object_key=stored.object_key,
+            original_filename=stored.original_filename,
+            content_type=stored.content_type,
+            size_bytes=stored.size_bytes,
+            checksum_sha256=stored.checksum_sha256,
+            user_id=user.user_id if user else None,
+            project_id=body.project_id,
+            metadata=paper.metadata,
+        )
+        job_id = job_store.create_ingest_job(
+            uploaded_file_id=uploaded_file_id,
+            object_key=stored.object_key,
+            filename=stored.original_filename,
+            content_type=stored.content_type,
+            checksum_sha256=stored.checksum_sha256,
+            user_id=user.user_id if user else None,
+            project_id=body.project_id,
+        )
+        published = False
+        if queue_publisher is not None:
+            queue_publisher(
+                {
+                    "job_id": job_id,
+                    "job_type": "literature_ingest",
+                    "object_key": stored.object_key,
+                    "uploaded_file_id": uploaded_file_id,
+                }
+            )
+            published = True
+        return {
+            "job_id": job_id,
+            "uploaded_file_id": uploaded_file_id,
+            "filename": stored.original_filename,
+            "content_mode": paper.content_mode,
+            "metadata": paper.metadata,
+            "project_id": body.project_id,
+            "status": "queued",
+            "queue_published": published,
+        }
+
     @app.get("/api/v1/literature/search")
     def search_literature(
         q: str = Query(min_length=1),
@@ -646,11 +769,6 @@ def create_app(
         authorization: str | None = Header(default=None),
     ) -> dict[str, Any]:
         user = _require_user(authorization)
-        if rag_store is None or embedder is None:
-            raise HTTPException(
-                status_code=503,
-                detail="Literature search store is not configured yet.",
-            )
         allowed_projects: list[int] | None = None
         if project_id is not None:
             if user is not None and workspace_store is not None:
@@ -659,6 +777,20 @@ def create_app(
             allowed_projects = [project_id]
         elif user is not None and workspace_store is not None:
             allowed_projects = workspace_store.get_active_project_ids(user.user_id)
+
+        if search_handler is not None:
+            return search_handler(
+                query=q,
+                top_k=top_k,
+                owner_user_id=user.user_id if user else None,
+                allowed_project_ids=allowed_projects,
+            )
+
+        if rag_store is None or embedder is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Literature search store is not configured yet.",
+            )
 
         res = rag_store.hybrid_search(
             q,
@@ -675,6 +807,165 @@ def create_app(
             "duration_ms": res.duration_ms,
             "passages": [p.__dict__ for p in res.passages],
         }
+
+    # ------------------------------------------------------------------
+    # Standalone Sequence, Variant & File endpoints (Build Guide Sec. 10)
+    # ------------------------------------------------------------------
+    @app.post(
+        "/api/v1/sequences/analyze",
+        response_model=JobAcceptedResponse,
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    def analyze_sequence(
+        body: StandaloneSequenceRequest,
+        authorization: str | None = Header(default=None),
+    ) -> JobAcceptedResponse:
+        user = _require_user(authorization)
+        if body.project_id is not None and user is not None and workspace_store is not None:
+            role = workspace_store.get_user_project_role(project_id=body.project_id, user_id=user.user_id)
+            if role not in {"owner", "editor"}:
+                raise HTTPException(status_code=403, detail="Only project owners or editors can submit runs.")
+        payload = {
+            "input_type": "sequence",
+            "sequence": body.sequence,
+            "sequence_format": body.sequence_format,
+            "organism": body.organism,
+            "genome_assembly": body.genome_assembly,
+            "research_question": body.research_question,
+        }
+        try:
+            parsed = SequenceRequest.model_validate(payload)
+        except ValidationError as error:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=error.errors(include_url=False),
+            ) from error
+        if job_store is None:
+            raise HTTPException(status_code=503, detail="Database job store is not configured.")
+        created = job_store.create_research_job(
+            input_type="sequence",
+            research_question=parsed.research_question,
+            request_payload=payload,
+            organism=parsed.organism,
+            genome_assembly=parsed.genome_assembly,
+            user_id=user.user_id if user else None,
+            project_id=body.project_id,
+        )
+        published = False
+        if queue_publisher is not None:
+            queue_publisher(
+                {"job_id": created.job_id, "research_id": created.research_id, "job_type": "research", "input_type": "sequence"}
+            )
+            published = True
+        return JobAcceptedResponse(
+            research_id=created.research_id,
+            job_id=created.job_id,
+            status=created.status,
+            queue_published=published,
+            project_id=body.project_id,
+        )
+
+    @app.get("/api/v1/sequences/{analysis_id}")
+    def get_sequence_analysis(
+        analysis_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if job_store is None:
+            raise HTTPException(status_code=503, detail="Database job store is not configured.")
+        _check_research_access(analysis_id, user)
+        info = job_store.get_research_status(analysis_id)
+        if info is None:
+            raise HTTPException(status_code=404, detail=f"Sequence analysis '{analysis_id}' not found.")
+        report = job_store.get_research_report(analysis_id)
+        return {"status": info, "report": report}
+
+    @app.post(
+        "/api/v1/variants/annotate",
+        response_model=JobAcceptedResponse,
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    def annotate_variant(
+        body: StandaloneVariantRequest,
+        authorization: str | None = Header(default=None),
+    ) -> JobAcceptedResponse:
+        user = _require_user(authorization)
+        if body.project_id is not None and user is not None and workspace_store is not None:
+            role = workspace_store.get_user_project_role(project_id=body.project_id, user_id=user.user_id)
+            if role not in {"owner", "editor"}:
+                raise HTTPException(status_code=403, detail="Only project owners or editors can submit runs.")
+        payload = {
+            "input_type": "variant",
+            "variant": body.variant,
+            "research_question": body.research_question,
+        }
+        try:
+            parsed = VariantRequest.model_validate(payload)
+        except ValidationError as error:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=error.errors(include_url=False),
+            ) from error
+        if job_store is None:
+            raise HTTPException(status_code=503, detail="Database job store is not configured.")
+        input_type, question, organism, assembly = _extract_request_fields(parsed)
+        created = job_store.create_research_job(
+            input_type=input_type,
+            research_question=question,
+            request_payload=payload,
+            organism=organism,
+            genome_assembly=assembly,
+            user_id=user.user_id if user else None,
+            project_id=body.project_id,
+        )
+        published = False
+        if queue_publisher is not None:
+            queue_publisher(
+                {"job_id": created.job_id, "research_id": created.research_id, "job_type": "research", "input_type": input_type}
+            )
+            published = True
+        return JobAcceptedResponse(
+            research_id=created.research_id,
+            job_id=created.job_id,
+            status=created.status,
+            queue_published=published,
+            project_id=body.project_id,
+        )
+
+    @app.get("/api/v1/variants/{identifier}")
+    def get_variant_annotation(
+        identifier: str,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if user is None or workspace_store is None or job_store is None:
+            raise HTTPException(status_code=503, detail="Workspace store is not configured.")
+        session = workspace_store.find_latest_variant_session(identifier=identifier, user_id=user.user_id)
+        if session is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No saved variant annotation found for '{identifier}'. Submit via POST /api/v1/variants/annotate.",
+            )
+        report = job_store.get_research_report(session["research_id"])
+        return {"identifier": identifier, "session": session, "report": report}
+
+    @app.get("/api/v1/files/{file_id}")
+    def get_file_metadata(
+        file_id: int,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if user is None or workspace_store is None:
+            raise HTTPException(status_code=503, detail="Workspace store is not configured.")
+        meta = workspace_store.get_accessible_file_metadata(file_id=file_id, user_id=user.user_id)
+        if meta is None:
+            raise HTTPException(status_code=404, detail=f"File '{file_id}' not found or access denied.")
+        download_url = None
+        if r2_storage is not None:
+            download_url = r2_storage.create_presigned_download_url(
+                meta["object_key"], expires_in_seconds=300
+            )
+        return {**meta, "download_url": download_url, "expires_in_seconds": 300 if download_url else None}
 
     @app.post("/api/v1/files/upload-url")
     def create_upload_url(payload: UploadUrlRequest) -> dict[str, Any]:

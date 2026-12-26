@@ -353,3 +353,67 @@ export async function fetchReportDownloadUrl(
   if (!resp.ok) throw new Error(await parseError(resp));
   return resp.json();
 }
+
+export interface EuropePmcHit {
+  pmid: string | null;
+  pmcid: string | null;
+  doi: string | null;
+  title: string;
+  authors: string | null;
+  journal: string | null;
+  pub_year: string | null;
+  is_open_access: boolean;
+  has_pdf: boolean;
+  source_url: string;
+}
+
+export interface LiteraturePassage {
+  chunk_id: number;
+  document_id: number;
+  source_key: string;
+  title: string | null;
+  section_title: string | null;
+  page_start: number | null;
+  text: string;
+  rrf_score: number;
+  rerank_score: number | null;
+}
+
+export async function searchEuropePmc(query: string, limit = 6): Promise<EuropePmcHit[]> {
+  const qs = new URLSearchParams({ q: query, limit: String(limit) });
+  const resp = await fetch(`${API_BASE}/api/v1/literature/europepmc/search?${qs}`, {
+    headers: await authHeaders(),
+  });
+  if (!resp.ok) throw new Error(await parseError(resp));
+  const data = await resp.json();
+  return data.results ?? [];
+}
+
+export async function importEuropePmcPaper(
+  identifier: string,
+  projectId?: number | null,
+): Promise<UploadAcceptedResponse & { content_mode?: string }> {
+  const resp = await fetch(`${API_BASE}/api/v1/literature/import`, {
+    method: "POST",
+    headers: await authHeaders({ "content-type": "application/json" }),
+    body: JSON.stringify({ identifier, project_id: projectId ?? null }),
+  });
+  if (!resp.ok) throw new Error(await parseError(resp));
+  return resp.json();
+}
+
+export async function searchKnowledgeBase(
+  query: string,
+  topK = 5,
+  projectId?: number | null,
+): Promise<{ query: string; duration_ms: number; passages: LiteraturePassage[] }> {
+  const qs = new URLSearchParams({ q: query, top_k: String(topK) });
+  if (projectId !== null && projectId !== undefined) {
+    qs.set("project_id", String(projectId));
+  }
+  const resp = await fetch(`${API_BASE}/api/v1/literature/search?${qs}`, {
+    headers: await authHeaders(),
+  });
+  if (!resp.ok) throw new Error(await parseError(resp));
+  return resp.json();
+}

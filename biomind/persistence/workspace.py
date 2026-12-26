@@ -489,3 +489,60 @@ class PostgresWorkspaceStore:
             "source_key": source_key,
             "r2_object_key": orphan_r2_key,
         }
+
+    def get_accessible_file_metadata(self, *, file_id: int, user_id: str) -> dict[str, Any] | None:
+        """Return metadata for an R2 file if the user owns it or belongs to its project."""
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                select id, bucket_name, object_key, original_filename, content_type,
+                       size_bytes, checksum_sha256, user_id, project_id, created_at
+                from public.uploaded_files
+                where id = %s;
+                """,
+                (file_id,),
+            )
+            row = cur.fetchone()
+        if row is None:
+            return None
+        owner_id = str(row[7]) if row[7] is not None else None
+        project_id = int(row[8]) if row[8] is not None else None
+        if owner_id != user_id:
+            if project_id is None or self.get_user_project_role(project_id=project_id, user_id=user_id) is None:
+                return None
+        return {
+            "id": int(row[0]),
+            "bucket_name": row[1],
+            "object_key": row[2],
+            "original_filename": row[3],
+            "content_type": row[4],
+            "size_bytes": int(row[5]),
+            "checksum_sha256": row[6],
+            "project_id": project_id,
+            "created_at": str(row[9]),
+        }
+
+    def find_latest_variant_session(self, *, identifier: str, user_id: str) -> dict[str, Any] | None:
+        """Find the user's most recent accessible variant/combined run matching an identifier."""
+        needle = identifier.strip().lower()
+        if not needle:
+            return None
+        sessions = self.list_research_sessions(user_id=user_id, limit=50)
+        for s in sessions:
+            if s.get("input_type") not in {"variant", "combined"}:
+                continue
+            payload = s.get("request_payload") or {}
+            var = payload.get("variant") or {}
+            candidates = [
+                str(var.get("rsid") or "").lower(),
+                str(var.get("hgvs") or "").lower(),
+            ]
+            if var.get("chromosome") and var.get("position"):
+                candidates.append(f"{var['chromosome']}:{var['position']}".lower())
+                if var.get("reference_allele") and var.get("alternate_allele"):
+                    candidates.append(
+                        f"{var['chromosome']}:{var['position']}:{var['reference_allele']}>{var['alternate_allele']}".lower()
+                    )
+            if needle in candidates or any(needle and needle in c for c in candidates if c):
+                return s
+        return None

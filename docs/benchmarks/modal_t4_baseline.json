@@ -1,0 +1,153 @@
+{
+  "captured_at": "2026-12-26T16:01:14.177553+00:00",
+  "modal_pricing_assumptions": {
+    "t4_usd_per_sec": 0.00015,
+    "cpu_usd_per_core_sec": 1.31e-05,
+    "ram_usd_per_gib_sec": 2.22e-06,
+    "scaledown_window_s": 30,
+    "starter_credit_usd": 30.0,
+    "volume_storage_monthly_usd": 0.36
+  },
+  "endpoint_latency": {
+    "worker_health": {
+      "url": "https://biomind-edge-gateway.mirzamudabbir04.workers.dev/health",
+      "status_code": 200,
+      "latency_ms": 260.7,
+      "body": {
+        "status": "ok",
+        "runtime": "cloudflare-worker-edge",
+        "fastapi_configured": true,
+        "redis": false,
+        "celery": false
+      }
+    },
+    "modal_ready_first": {
+      "url": "https://biomind-edge-gateway.mirzamudabbir04.workers.dev/ready",
+      "status_code": 200,
+      "latency_ms": 1650.25,
+      "body": {
+        "status": "ready",
+        "database_configured": true,
+        "auth_enabled": true,
+        "uploads_enabled": true,
+        "redis": false,
+        "celery": false
+      }
+    },
+    "modal_ready_warm": {
+      "url": "https://biomind-edge-gateway.mirzamudabbir04.workers.dev/ready",
+      "status_code": 200,
+      "latency_ms": 1729.03,
+      "body": {
+        "status": "ready",
+        "database_configured": true,
+        "auth_enabled": true,
+        "uploads_enabled": true,
+        "redis": false,
+        "celery": false
+      }
+    }
+  },
+  "job_timings": {
+    "total_jobs_sampled": 8,
+    "completed_jobs": 6,
+    "failed_or_dlq_jobs": 0,
+    "failure_rate": 0.0,
+    "avg_queue_delay_s": 7.19,
+    "avg_exec_s": 36.73,
+    "max_exec_s": 56.15,
+    "est_avg_job_cost_usd_with_scaledown": 0.011475,
+    "est_volume_monthly_usd": 0.36,
+    "est_jobs_within_30usd_credit": 2583,
+    "recent_jobs": [
+      {
+        "job_id": "JOB-A3FF89B0BF4D4C55",
+        "job_type": "research",
+        "status": "cancelled",
+        "attempts": 1,
+        "queue_delay_s": 10.86,
+        "exec_s": null,
+        "total_s": null,
+        "est_t4_cost_usd": null,
+        "last_error": null
+      },
+      {
+        "job_id": "JOB-1F9F9E6350BF4EB6",
+        "job_type": "research",
+        "status": "completed",
+        "attempts": 1,
+        "queue_delay_s": 9.8,
+        "exec_s": 26.77,
+        "total_s": 36.57,
+        "est_t4_cost_usd": 0.009764,
+        "last_error": null
+      },
+      {
+        "job_id": "JOB-448D07BFAF454393",
+        "job_type": "research",
+        "status": "completed",
+        "attempts": 1,
+        "queue_delay_s": 10.28,
+        "exec_s": 28.91,
+        "total_s": 39.19,
+        "est_t4_cost_usd": 0.010132,
+        "last_error": null
+      },
+      {
+        "job_id": "JOB-2FF4D803971449B9",
+        "job_type": "research",
+        "status": "completed",
+        "attempts": 1,
+        "queue_delay_s": 13.48,
+        "exec_s": 56.15,
+        "total_s": 69.63,
+        "est_t4_cost_usd": 0.014816,
+        "last_error": null
+      },
+      {
+        "job_id": "ING-787BD6C253CA411F",
+        "job_type": "literature_ingest",
+        "status": "completed",
+        "attempts": 1,
+        "queue_delay_s": 2.29,
+        "exec_s": 31.22,
+        "total_s": 33.51,
+        "est_t4_cost_usd": 0.010528,
+        "last_error": null
+      },
+      {
+        "job_id": "JOB-49F2249F5D234B07",
+        "job_type": "research",
+        "status": "completed",
+        "attempts": 1,
+        "queue_delay_s": 1.24,
+        "exec_s": 31.16,
+        "total_s": 32.4,
+        "est_t4_cost_usd": 0.010519,
+        "last_error": null
+      },
+      {
+        "job_id": "JOB-2D0CD04D4D994FD5",
+        "job_type": "research",
+        "status": "completed",
+        "attempts": 1,
+        "queue_delay_s": 2.36,
+        "exec_s": 46.14,
+        "total_s": 48.5,
+        "est_t4_cost_usd": 0.013095,
+        "last_error": null
+      },
+      {
+        "job_id": "JOB-163ABFB867994E3E",
+        "job_type": "research",
+        "status": "cancelled",
+        "attempts": 0,
+        "queue_delay_s": null,
+        "exec_s": null,
+        "total_s": null,
+        "est_t4_cost_usd": null,
+        "last_error": null
+      }
+    ]
+  }
+}

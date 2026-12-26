@@ -191,6 +191,63 @@ def run_gpu_worker_drain(max_messages: int = 10) -> dict[str, int]:
 
 
 @app.function(
+    image=gpu_image,
+    volumes={MODELS_MOUNT: model_volume},
+    secrets=[biomind_secret],
+    timeout=120,
+    min_containers=0,       # Scale-to-zero CPU search ($0 idle, no GPU billing).
+    scaledown_window=30,
+    max_containers=2,
+    cpu=1.0,
+    memory=2048,
+)
+def search_literature_remote(
+    *,
+    query: str,
+    top_k: int = 5,
+    owner_user_id: str | None = None,
+    allowed_project_ids: list[int] | None = None,
+) -> dict:
+    """Hybrid pgvector + FTS + RRF + reranker search on CPU using cached Modal models."""
+    import sys
+
+    import psycopg
+
+    if "/root" not in sys.path:
+        sys.path.insert(0, "/root")
+
+    os.environ["HF_HOME"] = HF_CACHE_DIR
+    os.environ["BIOMIND_DEVICE"] = "cpu"
+    os.environ["BIOMIND_RERANK_DTYPE"] = "float32"
+    os.environ["BIOMIND_LOW_RAM"] = "false"
+
+    from biomind.rag.embeddings import BgeTextEmbedder
+    from biomind.rag.reranking import BgeReranker
+    from biomind.rag.retrieval import PostgresRAGStore
+
+    database_url = os.environ["DATABASE_URL"].strip()
+    embedder = BgeTextEmbedder(device="cpu", unload_after_use=False)
+    reranker = BgeReranker(device="cpu", unload_after_use=False)
+    with psycopg.connect(database_url, connect_timeout=20) as conn:
+        store = PostgresRAGStore(conn)
+        res = store.hybrid_search(
+            query,
+            embedder,
+            reranker=reranker,
+            final_top_k=top_k,
+            owner_user_id=owner_user_id,
+            allowed_project_ids=allowed_project_ids,
+            include_shared_samples=True,
+        )
+    return {
+        "retrieval_run_id": res.retrieval_run_id,
+        "query": res.query_text,
+        "duration_ms": res.duration_ms,
+        "passages": [p.__dict__ for p in res.passages],
+    }
+
+
+@app.function(
     image=api_image,
     secrets=[biomind_secret],
     min_containers=0,       # CRITICAL: $0 idle when nobody hits the API.
@@ -243,6 +300,20 @@ def api():
     verifier = SupabaseTokenVerifier()
     auth_verifier = verifier if (verifier.supabase_url and verifier.publishable_key) else None
 
+    def modal_search_handler(
+        *,
+        query: str,
+        top_k: int = 5,
+        owner_user_id: str | None = None,
+        allowed_project_ids: list[int] | None = None,
+    ) -> dict:
+        return search_literature_remote.remote(
+            query=query,
+            top_k=top_k,
+            owner_user_id=owner_user_id,
+            allowed_project_ids=allowed_project_ids,
+        )
+
     return create_app(
         job_store=PostgresJobStore(conn),
         workspace_store=PostgresWorkspaceStore(conn),
@@ -250,6 +321,7 @@ def api():
         queue_publisher=publish_and_spawn,
         r2_storage=r2_storage,
         rag_store=PostgresRAGStore(conn),
-        embedder=None,   # Keeps CPU API light (no PyTorch); searches run via worker or dedicated endpoint.
+        embedder=None,
         reranker=None,
+        search_handler=modal_search_handler,
     )

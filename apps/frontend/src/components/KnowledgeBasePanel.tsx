@@ -3,8 +3,13 @@ import {
   deleteKnowledgeDocument,
   fetchIngestJobStatus,
   fetchKnowledgeDocuments,
+  importEuropePmcPaper,
+  searchEuropePmc,
+  searchKnowledgeBase,
   uploadKnowledgeDocument,
+  type EuropePmcHit,
   type KnowledgeDoc,
+  type LiteraturePassage,
   type ProjectSummary,
 } from "../api";
 
@@ -25,7 +30,69 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
   const [error, setError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [kbQuery, setKbQuery] = useState("");
+  const [kbSearching, setKbSearching] = useState(false);
+  const [kbResults, setKbResults] = useState<LiteraturePassage[] | null>(null);
+  const [kbDurationMs, setKbDurationMs] = useState<number | null>(null);
+  const [epmcInput, setEpmcInput] = useState("");
+  const [epmcBusy, setEpmcBusy] = useState(false);
+  const [epmcHits, setEpmcHits] = useState<EuropePmcHit[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleKbSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!kbQuery.trim()) return;
+    setError(null);
+    setKbSearching(true);
+    try {
+      const pid = targetProjectId ? Number(targetProjectId) : null;
+      const res = await searchKnowledgeBase(kbQuery.trim(), 5, pid);
+      setKbResults(res.passages ?? []);
+      setKbDurationMs(res.duration_ms);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Search failed.");
+    } finally {
+      setKbSearching(false);
+    }
+  };
+
+  const handleEpmcImport = async (identifier: string) => {
+    setError(null);
+    setJobMessage(null);
+    setEpmcBusy(true);
+    try {
+      const pid = targetProjectId ? Number(targetProjectId) : null;
+      const accepted = await importEuropePmcPaper(identifier, pid);
+      setActiveJobId(accepted.job_id);
+      setJobMessage(
+        `Imported ${accepted.filename} (${accepted.content_mode === "fulltext_xml" ? "full-text XML" : "abstract XML"}) to R2. Indexing…`,
+      );
+      setEpmcInput("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not import paper.");
+    } finally {
+      setEpmcBusy(false);
+    }
+  };
+
+  const handleEpmcSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = epmcInput.trim();
+    if (!raw) return;
+    if (/^(pmid:\s*)?\d+$|^pmc\d+$|^(doi:\s*)?10\.\d{4,9}\//i.test(raw)) {
+      await handleEpmcImport(raw);
+      return;
+    }
+    setError(null);
+    setEpmcBusy(true);
+    try {
+      setEpmcHits(await searchEuropePmc(raw, 6));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Europe PMC search failed.");
+    } finally {
+      setEpmcBusy(false);
+    }
+  };
 
   const handleDeleteDoc = async (doc: KnowledgeDoc) => {
     setError(null);
@@ -174,6 +241,107 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
             <div className="bm-display bm-tabular mt-1.5 text-2xl font-bold text-ink">{kpi.value}</div>
           </div>
         ))}
+      </div>
+
+      {/* Upload zone */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {/* Live Knowledge Base Search */}
+        <section className="bm-card rounded-2xl p-5">
+          <p className="font-mono text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-brand-ink">
+            Hybrid Retrieval (pgvector + FTS + Reranker)
+          </p>
+          <h3 className="bm-display mt-0.5 text-lg font-bold text-ink">Search Knowledge Base</h3>
+          <form onSubmit={handleKbSearch} className="mt-3 flex gap-2">
+            <input
+              type="text"
+              value={kbQuery}
+              onChange={(e) => setKbQuery(e.target.value)}
+              placeholder="Ask a question across your papers…"
+              className="bm-input flex-1 text-sm"
+            />
+            <button
+              type="submit"
+              disabled={kbSearching}
+              className="bm-btn-primary cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-60"
+            >
+              {kbSearching ? "Searching…" : "Search"}
+            </button>
+          </form>
+          {kbResults !== null && (
+            <div className="mt-3 space-y-2">
+              <p className="font-mono text-[0.66rem] text-ink-muted">
+                {kbResults.length} passage(s){kbDurationMs !== null ? ` · ${(kbDurationMs / 1000).toFixed(2)}s` : ""}
+              </p>
+              {kbResults.length === 0 ? (
+                <p className="text-xs text-ink-muted">No matching passages found.</p>
+              ) : (
+                <ul className="max-h-60 space-y-2 overflow-y-auto pr-1">
+                  {kbResults.map((p, i) => (
+                    <li key={`${p.chunk_id}-${i}`} className="rounded-xl border border-line-subtle bg-surface-subtle p-3 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-1 font-mono text-[0.65rem] text-ink-muted">
+                        <span className="font-semibold text-ink">{p.source_key}{p.page_start ? ` · p.${p.page_start}` : ""}</span>
+                        <span>
+                          RRF {p.rrf_score.toFixed(4)}
+                          {p.rerank_score !== null ? ` · Rerank ${p.rerank_score.toFixed(2)}` : ""}
+                        </span>
+                      </div>
+                      <p className="mt-1 line-clamp-3 text-ink-secondary">{p.text}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Direct Europe PMC / PubMed Importer */}
+        <section className="bm-card rounded-2xl p-5">
+          <p className="font-mono text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-bio-ink">
+            Europe PMC / PubMed
+          </p>
+          <h3 className="bm-display mt-0.5 text-lg font-bold text-ink">Import Open-Access Paper</h3>
+          <form onSubmit={handleEpmcSubmit} className="mt-3 flex gap-2">
+            <input
+              type="text"
+              value={epmcInput}
+              onChange={(e) => setEpmcInput(e.target.value)}
+              placeholder="Paste PMID, PMCID, DOI, or search topic…"
+              className="bm-input flex-1 text-sm"
+            />
+            <button
+              type="submit"
+              disabled={epmcBusy}
+              className="bm-btn-secondary cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-60"
+            >
+              {epmcBusy ? "Working…" : "Find / Import"}
+            </button>
+          </form>
+          {epmcHits.length > 0 && (
+            <ul className="mt-3 max-h-60 space-y-2 overflow-y-auto pr-1">
+              {epmcHits.map((h, idx) => {
+                const idToImport = h.pmcid || h.pmid || h.doi || "";
+                return (
+                  <li key={`${idToImport}-${idx}`} className="flex items-start justify-between gap-2 rounded-xl border border-line-subtle bg-surface-subtle p-3 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-medium text-ink">{h.title}</p>
+                      <p className="mt-0.5 font-mono text-[0.65rem] text-ink-muted">
+                        {[h.pmcid, h.pmid ? `PMID:${h.pmid}` : null, h.pub_year].filter(Boolean).join(" · ")}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={epmcBusy || !idToImport}
+                      onClick={() => handleEpmcImport(idToImport)}
+                      className="bm-btn-primary shrink-0 cursor-pointer rounded-lg px-2.5 py-1 text-[0.68rem] font-semibold disabled:opacity-60"
+                    >
+                      Import
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
       </div>
 
       {/* Upload zone */}
