@@ -112,7 +112,7 @@ export function CommandPalette({
         type="button"
         aria-label="Close command palette"
         onClick={onClose}
-        className="fixed inset-0 bg-black/65 backdrop-blur-sm"
+        className="fixed inset-0 bg-transparent"
       />
       <div className="bm-liquid-popover relative z-10 w-full max-w-2xl overflow-hidden rounded-3xl">
         <div className="flex items-center gap-3.5 border-b border-line-subtle px-5 py-4.5">
