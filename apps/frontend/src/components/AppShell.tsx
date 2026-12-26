@@ -225,8 +225,8 @@ export function AppShell({
       {/* Hairline optical silver rule at viewport crown */}
       <div className="bm-accent-rule no-print fixed inset-x-0 top-0 z-30" aria-hidden="true" />
 
-      {/* Frameless Top Edge — editorial BioMind + real DNA lockup, minimal right utility */}
-      <header className="no-print relative z-30 mx-auto flex w-full max-w-[1480px] items-center justify-between gap-4 px-5 pt-6 sm:px-8 lg:px-10">
+      {/* Frameless Top Edge — safe-area aware for iPhone notch / Dynamic Island */}
+      <header className="no-print relative z-30 mx-auto flex w-full max-w-[1480px] items-center justify-between gap-3 px-4 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-8 sm:pt-6 lg:px-10">
         {/* Frameless BioMind brand mark using the REAL colorless DNA image (no oval pill, no RUO) */}
         <button
           type="button"
@@ -299,7 +299,7 @@ export function AppShell({
             <div
               role="menu"
               aria-label="Account and preferences"
-              className="bm-liquid-popover bm-animate-in absolute right-0 top-12 z-50 w-76 overflow-hidden rounded-3xl"
+              className="bm-liquid-popover bm-animate-in absolute right-0 top-12 z-50 w-[min(19rem,calc(100vw-2rem))] overflow-hidden rounded-3xl"
             >
               <div className="p-4">
                 <div className="border-b border-line-subtle pb-3">
@@ -413,8 +413,8 @@ export function AppShell({
         </div>
       </header>
 
-      {/* Wide full-bleed fluid workspace canvas — eliminates wasted side margins */}
-      <main className="mx-auto w-full max-w-[1480px] px-5 pb-32 pt-8 sm:px-8 lg:px-10">
+      {/* Wide full-bleed fluid workspace canvas — safe-area bottom clearance for dock */}
+      <main className="mx-auto w-full max-w-[1480px] px-4 pb-[calc(6.75rem+env(safe-area-inset-bottom))] pt-6 sm:px-8 sm:pt-8 lg:px-10">
         {children}
 
         <footer className="no-print mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-line-subtle pt-5 text-xs text-ink-muted">
@@ -434,12 +434,12 @@ export function AppShell({
         </footer>
       </main>
 
-      {/* Modern Minimal Liquid Glass Floating Bottom Dock */}
+      {/* Modern Minimal Liquid Glass Floating Bottom Dock — safe-area aware */}
       <nav
         aria-label="Primary workspace dock"
-        className="no-print pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center px-3"
+        className="no-print pointer-events-none fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 flex justify-center px-2.5 sm:px-4"
       >
-        <div className="bm-liquid-glass pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto rounded-2xl p-1.5 sm:rounded-full">
+        <div className="bm-liquid-glass pointer-events-auto flex max-w-[calc(100vw-1.25rem)] items-center gap-0.5 overflow-x-auto rounded-full p-1 [scrollbar-width:none] sm:p-1.5 [&::-webkit-scrollbar]:hidden">
           {DOCK_ITEMS.map((item) => {
             const active = page === item.id || (page === "report" && reportReturnPage === item.id);
             const badge = badgeFor(item.id);
@@ -449,7 +449,8 @@ export function AppShell({
                 type="button"
                 onClick={() => onNavigate(item.id)}
                 aria-current={active ? "page" : undefined}
-                className={`relative z-10 flex shrink-0 cursor-pointer items-center gap-2 rounded-xl px-3.5 py-2 text-[0.8125rem] font-medium tracking-[-0.01em] transition duration-150 sm:rounded-full ${
+                aria-label={item.label}
+                className={`relative z-10 flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-2 text-[0.8125rem] font-medium tracking-[-0.01em] transition duration-150 sm:gap-2 sm:px-3.5 ${
                   active
                     ? "bm-liquid-pill-active"
                     : "text-ink-secondary hover:bg-white/[0.06] hover:text-ink"

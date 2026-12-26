@@ -101,7 +101,7 @@ export function DnaSplash({ onComplete }: DnaSplashProps) {
       />
 
       {/* Top edge bar */}
-      <div className="relative z-10 flex items-center justify-between px-6 py-5 sm:px-10">
+      <div className="relative z-10 flex items-center justify-between px-5 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-10 sm:py-5">
         <div className="flex items-center gap-3">
           <span className="relative block h-7 w-11 overflow-hidden rounded-[6px] border border-white/25 bg-[#07080B]">
             <img src="/dna-studio.jpg" alt="" aria-hidden="true" className="h-full w-full object-cover" />
@@ -120,7 +120,7 @@ export function DnaSplash({ onComplete }: DnaSplashProps) {
       </div>
 
       {/* Bottom minimal editorial lockup */}
-      <div className="relative z-10 mx-auto w-full max-w-2xl px-6 pb-10 sm:pb-12">
+      <div className="relative z-10 mx-auto w-full max-w-2xl px-5 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-12">
         <div className="flex flex-col items-center gap-4 text-center">
           <h1
             className="bm-display text-4xl font-bold tracking-[-0.04em] text-white sm:text-6xl"

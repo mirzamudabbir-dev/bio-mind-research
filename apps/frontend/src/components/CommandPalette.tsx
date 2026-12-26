@@ -106,7 +106,7 @@ export function CommandPalette({
       role="dialog"
       aria-modal="true"
       aria-label="Command palette"
-      className="no-print fixed inset-0 z-50 flex items-start justify-center px-4 pt-[12vh]"
+      className="no-print fixed inset-0 z-50 flex items-start justify-center px-3 pt-[max(4vh,env(safe-area-inset-top))] sm:px-4 sm:pt-[12vh]"
     >
       <button
         type="button"
@@ -135,7 +135,7 @@ export function CommandPalette({
           </kbd>
         </div>
 
-        <ul className="max-h-[26rem] overflow-y-auto p-3">
+        <ul className="max-h-[min(26rem,62dvh)] overflow-y-auto p-2.5 sm:p-3">
           {filtered.length === 0 ? (
             <li className="px-4 py-10 text-center text-sm text-ink-muted">No matching commands.</li>
           ) : (

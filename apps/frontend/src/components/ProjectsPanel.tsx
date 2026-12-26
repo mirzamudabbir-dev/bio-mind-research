@@ -314,7 +314,7 @@ export function ProjectsPanel({
                       onChange={(e) => setInviteEmail(e.target.value)}
                       placeholder="teammate@institution.edu"
                       required
-                      className="bm-input min-w-52 flex-1"
+                      className="bm-input w-full min-w-0 sm:min-w-52 sm:flex-1"
                     />
                     <select
                       value={inviteRole}

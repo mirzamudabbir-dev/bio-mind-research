@@ -469,7 +469,7 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Filter files…"
               aria-label="Filter documents"
-              className="bm-input w-48 py-1.5 text-xs"
+              className="bm-input w-full py-1.5 text-xs sm:w-52"
             />
             <button
               type="button"

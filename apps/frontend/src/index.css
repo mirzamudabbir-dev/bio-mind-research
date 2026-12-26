@@ -411,6 +411,9 @@
     color: var(--bm-ink);
     scrollbar-color: var(--bm-scrollbar-thumb) var(--bm-scrollbar-track);
     accent-color: var(--bm-brand);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overflow-x: clip;
   }
 
   body {
@@ -419,6 +422,26 @@
     text-align: start;
     background-color: var(--bm-canvas);
     min-block-size: 100dvh;
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a,
+  select,
+  input,
+  textarea {
+    touch-action: manipulation;
+  }
+
+  /* Prevent iOS Safari auto-zoom on inputs & ensure comfortable touch targets */
+  @media (max-width: 640px), (pointer: coarse) {
+    .bm-input,
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+    select,
+    textarea {
+      font-size: 1rem;
+    }
   }
 
   h1,
@@ -1027,8 +1050,8 @@
       linear-gradient(#fff 0 0) content-box,
       linear-gradient(#fff 0 0);
     mask-composite: exclude;
-    opacity: 0.32;
-    transition: opacity 260ms ease, background 260ms ease;
+    opacity: 0.08;
+    transition: opacity 280ms ease, background 280ms ease;
     @media (prefers-reduced-motion: no-preference) {
       animation: bm-prism-flow 16s ease-in-out infinite;
     }
@@ -1038,7 +1061,7 @@
     padding: 1.5px;
     background: var(--bm-prism-soft);
     background-size: 220% 220%;
-    opacity: 0.36;
+    opacity: 0.1;
   }
 
   /* Deepen & highlight prism refraction richly on hover (preserve green hover on Mode cards) */
@@ -1049,7 +1072,7 @@
   .bm-btn-secondary:hover::after {
     background: var(--bm-prism-strong);
     background-size: 220% 220%;
-    opacity: 1;
+    opacity: 0.95;
   }
 
   .bm-card[class*="hover:border-bio"]:hover {
@@ -1060,11 +1083,11 @@
     opacity: 0;
   }
 
-  /* Inputs: prism border-box trick (safe on void elements like <input>!) */
+  /* Inputs: neutral hairline at rest, prism rim blooms on hover & focus */
   .bm-input {
     background:
       linear-gradient(var(--bm-surface-subtle), var(--bm-surface-subtle)) padding-box,
-      var(--bm-prism-soft) border-box;
+      linear-gradient(var(--bm-line-input), var(--bm-line-input)) border-box;
     border: 1px solid transparent;
   }
 

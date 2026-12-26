@@ -72,7 +72,7 @@ export function AuthGate() {
       />
 
       {/* Minimal top edge controls — real DNA + frameless BioMind wordmark */}
-      <header className="relative z-10 flex items-center justify-between px-6 py-6 sm:px-10">
+      <header className="relative z-10 flex items-center justify-between px-5 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-10 sm:py-6">
         <div className="flex items-center gap-3">
           <span className="relative block h-8 w-12 overflow-hidden rounded-[7px] border border-white/25 bg-[#07080B] shadow-md">
             <img src="/dna-studio.jpg" alt="" aria-hidden="true" className="h-full w-full object-cover" />
@@ -214,7 +214,7 @@ export function AuthGate() {
         </div>
       </main>
 
-      <footer className="relative z-10 px-6 pb-6 text-center font-mono text-[0.65rem] uppercase tracking-[0.12em] text-white/45">
+      <footer className="relative z-10 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-center font-mono text-[0.65rem] uppercase tracking-[0.12em] text-white/45 sm:px-6 sm:pb-6">
         Research-support platform only · Not a clinical diagnostic tool
       </footer>
     </div>
