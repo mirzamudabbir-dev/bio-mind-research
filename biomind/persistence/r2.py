@@ -28,6 +28,7 @@ class S3ClientProtocol(Protocol):
     def put_object(self, **kwargs: Any) -> Any: ...
     def get_object(self, **kwargs: Any) -> Any: ...
     def head_object(self, **kwargs: Any) -> Any: ...
+    def delete_object(self, **kwargs: Any) -> Any: ...
     def generate_presigned_url(
         self, client_method: str, *, Params: dict[str, Any], ExpiresIn: int
     ) -> str: ...
@@ -200,6 +201,17 @@ class R2Storage:
         response = self._client.get_object(Bucket=self.bucket_name, Key=object_key)
         body = response["Body"]
         return body.read() if hasattr(body, "read") else bytes(body)
+
+    def delete_object(self, object_key: str) -> None:
+        """Delete an object from R2; silently succeeds if it was already removed."""
+        clean_key = object_key.strip()
+        if not clean_key:
+            return
+        try:
+            self._client.delete_object(Bucket=self.bucket_name, Key=clean_key)
+        except Exception as error:
+            if not _is_not_found_error(error):
+                raise
 
     def create_presigned_download_url(
         self, object_key: str, *, expires_in_seconds: int = 300

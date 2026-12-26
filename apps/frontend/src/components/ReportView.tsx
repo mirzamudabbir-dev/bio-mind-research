@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ReportEnvelope } from "../api";
+import { fetchReportDownloadUrl, type ReportEnvelope } from "../api";
 import {
   buildReportBibtex,
   buildReportCsv,
@@ -116,6 +116,17 @@ export function ReportView({ envelope }: ReportViewProps) {
     setExportNotice(`Downloaded ${baseName}.json.`);
   };
 
+  const handleArchiveDownload = async () => {
+    try {
+      setExportNotice("Getting R2 archive link…");
+      const data = await fetchReportDownloadUrl(report.research_id);
+      window.open(data.download_url, "_blank", "noopener,noreferrer");
+      setExportNotice("Opened signed R2 archive link (valid 5 min).");
+    } catch (err) {
+      setExportNotice(err instanceof Error ? err.message : "Could not open R2 archive.");
+    }
+  };
+
   const exportButtonClass =
     "bm-btn-secondary cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -221,6 +232,16 @@ export function ReportView({ envelope }: ReportViewProps) {
             <button type="button" onClick={() => handleExport("json")} className={exportButtonClass}>
               JSON
             </button>
+            {envelope.report_r2_key && (
+              <button
+                type="button"
+                onClick={handleArchiveDownload}
+                className={exportButtonClass}
+                title="Open signed Cloudflare R2 archive copy (valid for 5 minutes)"
+              >
+                R2 Archive
+              </button>
+            )}
             <span aria-live="polite" className="ml-auto text-xs text-ink-muted">
               {exportNotice}
             </span>

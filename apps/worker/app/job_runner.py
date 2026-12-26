@@ -8,6 +8,7 @@ Handles two job types over Cloudflare Queues (NO Celery, NO Redis):
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import Any, Callable, Literal
 
@@ -106,12 +107,35 @@ def process_queue_message(
         report = result.get("final_report") or {}
         verification_results = result.get("verification_results") or []
 
+        report_r2_key: str | None = None
+        if r2_storage is not None and report:
+            try:
+                archive_bytes = json.dumps(
+                    {
+                        "research_id": res_id,
+                        "report": report,
+                        "verification_results": verification_results,
+                    },
+                    indent=2,
+                ).encode("utf-8")
+                stored = r2_storage.upload_bytes(
+                    archive_bytes,
+                    filename=f"{res_id}.json",
+                    prefix=f"reports/{res_id}",
+                    content_type="application/json",
+                )
+                report_r2_key = stored.object_key
+            except Exception:
+                # Non-fatal: report still commits durably to PostgreSQL.
+                report_r2_key = None
+
         if claimed.research_session_id is not None:
             job_store.complete_research_job(
                 job_id=job_id,
                 research_session_id=claimed.research_session_id,
                 report=report,
                 verification_results=verification_results,
+                report_r2_key=report_r2_key,
             )
         return ProcessResult(job_id=job_id, lease_id=lease_id, outcome="completed")
 

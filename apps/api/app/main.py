@@ -280,6 +280,28 @@ def create_app(
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
 
+    @app.delete("/api/v1/projects/{project_id}/members/{member_id}")
+    def remove_project_member(
+        project_id: int,
+        member_id: int,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if user is None or workspace_store is None:
+            raise HTTPException(status_code=503, detail="Workspace store is not configured.")
+        try:
+            return workspace_store.remove_member(
+                project_id=project_id,
+                actor_user_id=user.user_id,
+                member_id=member_id,
+            )
+        except PermissionError as error:
+            raise HTTPException(status_code=403, detail=str(error)) from error
+        except LookupError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
     # ------------------------------------------------------------------
     # Research runs & history
     # ------------------------------------------------------------------
@@ -415,6 +437,32 @@ def create_app(
             detail=f"Report not ready yet (current status: {info['status']}).",
         )
 
+    @app.get("/api/v1/research/{research_id}/report/download-url")
+    def get_report_download_url(
+        research_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if job_store is None or r2_storage is None:
+            raise HTTPException(status_code=503, detail="Report archive storage is not configured.")
+        _check_research_access(research_id, user)
+        report = job_store.get_research_report(research_id)
+        if report is None:
+            raise HTTPException(status_code=404, detail=f"No report found for '{research_id}'.")
+        r2_key = report.get("report_r2_key")
+        if not r2_key:
+            raise HTTPException(
+                status_code=404,
+                detail="No archived R2 copy exists for this older report (use in-browser download buttons instead).",
+            )
+        url = r2_storage.create_presigned_download_url(str(r2_key), expires_in_seconds=300)
+        return {
+            "research_id": research_id,
+            "object_key": str(r2_key),
+            "download_url": url,
+            "expires_in_seconds": 300,
+        }
+
     @app.post("/api/v1/research/{research_id}/cancel")
     def cancel_research(
         research_id: str,
@@ -450,6 +498,31 @@ def create_app(
         except PermissionError as error:
             raise HTTPException(status_code=403, detail=str(error)) from error
         return {"documents": docs}
+
+    @app.delete("/api/v1/literature/documents/{document_id}")
+    def delete_document(
+        document_id: int,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if user is None or workspace_store is None:
+            raise HTTPException(status_code=503, detail="Workspace store is not configured.")
+        try:
+            result = workspace_store.delete_document(
+                document_id=document_id, user_id=user.user_id
+            )
+        except PermissionError as error:
+            raise HTTPException(status_code=403, detail=str(error)) from error
+        except LookupError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
+        r2_key = result.get("r2_object_key")
+        if r2_key and r2_storage is not None:
+            try:
+                r2_storage.delete_object(str(r2_key))
+            except Exception:
+                result["r2_cleanup_warning"] = "Database entry removed; R2 object cleanup failed."
+        return result
 
     @app.post("/api/v1/literature/ingest", status_code=status.HTTP_202_ACCEPTED)
     async def upload_document(

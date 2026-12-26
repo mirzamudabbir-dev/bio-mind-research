@@ -253,6 +253,35 @@ class PostgresWorkspaceStore:
             "user_id": str(row[4]) if row[4] else None,
         }
 
+    def remove_member(
+        self, *, project_id: int, actor_user_id: str, member_id: int
+    ) -> dict[str, Any]:
+        """Remove a non-owner member or pending invite from a project (owner only)."""
+        actor_role = self.get_user_project_role(project_id=project_id, user_id=actor_user_id)
+        if actor_role != "owner":
+            raise PermissionError("Only the project owner can remove teammates.")
+
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                select id, invited_email, role, user_id
+                from public.project_members
+                where id = %s and project_id = %s;
+                """,
+                (member_id, project_id),
+            )
+            row = cur.fetchone()
+            if row is None:
+                raise LookupError("Project member not found.")
+            if row[2] == "owner" or (row[3] is not None and str(row[3]) == actor_user_id):
+                raise ValueError("The project owner cannot be removed from the project.")
+            cur.execute(
+                "delete from public.project_members where id = %s and project_id = %s;",
+                (member_id, project_id),
+            )
+        self._conn.commit()
+        return {"deleted": True, "member_id": int(row[0]), "email": row[1]}
+
     # ------------------------------------------------------------------
     # Research sessions (personal + shared in projects)
     # ------------------------------------------------------------------
@@ -405,3 +434,58 @@ class PostgresWorkspaceStore:
             }
             for r in rows
         ]
+
+    def delete_document(self, *, document_id: int, user_id: str) -> dict[str, Any]:
+        """Delete a personal or project document (never shared starter PDFs)."""
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                select d.id, d.source_key, d.user_id, d.project_id,
+                       d.is_shared_sample, d.uploaded_file_id, uf.object_key
+                from public.documents d
+                left join public.uploaded_files uf on uf.id = d.uploaded_file_id
+                where d.id = %s;
+                """,
+                (document_id,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                raise LookupError("Document not found.")
+
+            doc_id = int(row[0])
+            source_key = row[1]
+            doc_owner = str(row[2]) if row[2] is not None else None
+            project_id = int(row[3]) if row[3] is not None else None
+            is_shared = bool(row[4])
+            uploaded_file_id = int(row[5]) if row[5] is not None else None
+            r2_object_key = str(row[6]) if row[6] else None
+
+            if is_shared:
+                raise PermissionError("Shared starter sample papers cannot be deleted.")
+
+            if project_id is not None:
+                role = self.get_user_project_role(project_id=project_id, user_id=user_id)
+                if role not in {"owner", "editor"}:
+                    raise PermissionError("Only project owners or editors can delete project papers.")
+            elif doc_owner != user_id:
+                raise PermissionError("You can only delete your own uploaded papers.")
+
+            cur.execute("delete from public.documents where id = %s;", (doc_id,))
+
+            orphan_r2_key: str | None = None
+            if uploaded_file_id is not None:
+                cur.execute(
+                    "select count(*) from public.documents where uploaded_file_id = %s;",
+                    (uploaded_file_id,),
+                )
+                remaining = int(cur.fetchone()[0])
+                if remaining == 0:
+                    cur.execute("delete from public.uploaded_files where id = %s;", (uploaded_file_id,))
+                    orphan_r2_key = r2_object_key
+        self._conn.commit()
+        return {
+            "deleted": True,
+            "document_id": doc_id,
+            "source_key": source_key,
+            "r2_object_key": orphan_r2_key,
+        }

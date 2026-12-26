@@ -81,8 +81,8 @@ BioMind is **already MVP-complete** for a live demo, major project submission, o
 - **Batch bioinformatics input:** `.vcf` file upload and parsing (`cyvcf2`) plus BioPython helper utilities.
 - [x] **Report export formats (client-side):** Download any report as **PDF**, **CSV (Excel-ready UTF-8 BOM)**, **TSV**, **Markdown (`.md`)**, **BibTeX (`.bib`)**, or **JSON**, plus a dedicated full-page **Report view**.
 - [x] **Dedicated ClinVar + gnomAD adapters** wired into LangGraph, conflict verification, and Modal T4 worker.
+- [x] **Delete/remove & R2 report archiving (Tier 1 #3):** Delete personal/project documents (Postgres + Cloudflare R2 cleanup; shared starter PDFs protected), owner can remove non-owner teammates/invites, and finished reports archive automatically to Cloudflare R2 (`report_r2_key`) with 5-minute signed download URLs.
 - **Storage & DB polish:**
-  - Save generated report JSON/PDF exports to Cloudflare R2 (`report_r2_key`) with short-lived signed download URLs.
   - `model_predictions` table (only needed once fine-tuned prediction heads exist).
   - SQLAlchemy 2 + Alembic (optional — current raw SQL `migrations/0001`–`0005` with `psycopg` already works cleanly).
 - **Deeper Phase 7 evaluation & observability:**

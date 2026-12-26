@@ -323,3 +323,33 @@ export async function fetchIngestJobStatus(jobId: string): Promise<IngestJobStat
   if (!resp.ok) throw new Error(await parseError(resp));
   return resp.json();
 }
+
+export async function removeProjectMember(projectId: number, memberId: number): Promise<void> {
+  const resp = await fetch(
+    `${API_BASE}/api/v1/projects/${projectId}/members/${memberId}`,
+    {
+      method: "DELETE",
+      headers: await authHeaders(),
+    },
+  );
+  if (!resp.ok) throw new Error(await parseError(resp));
+}
+
+export async function deleteKnowledgeDocument(documentId: number): Promise<void> {
+  const resp = await fetch(`${API_BASE}/api/v1/literature/documents/${documentId}`, {
+    method: "DELETE",
+    headers: await authHeaders(),
+  });
+  if (!resp.ok) throw new Error(await parseError(resp));
+}
+
+export async function fetchReportDownloadUrl(
+  researchId: string,
+): Promise<{ download_url: string; object_key: string; expires_in_seconds: number }> {
+  const resp = await fetch(
+    `${API_BASE}/api/v1/research/${encodeURIComponent(researchId)}/report/download-url`,
+    { headers: await authHeaders() },
+  );
+  if (!resp.ok) throw new Error(await parseError(resp));
+  return resp.json();
+}

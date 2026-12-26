@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  deleteKnowledgeDocument,
   fetchIngestJobStatus,
   fetchKnowledgeDocuments,
   uploadKnowledgeDocument,
@@ -22,7 +23,25 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [jobMessage, setJobMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleDeleteDoc = async (doc: KnowledgeDoc) => {
+    setError(null);
+    setJobMessage(null);
+    setDeletingId(doc.id);
+    try {
+      await deleteKnowledgeDocument(doc.id);
+      setConfirmDeleteId(null);
+      setJobMessage(`Deleted "${doc.source_key}" from Knowledge Base and Cloudflare R2.`);
+      await loadDocs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete document.");
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   const editableProjects = projects.filter((p) => p.role === "owner" || p.role === "editor");
 
@@ -308,6 +327,7 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
                   <th className="py-2.5 pr-4">Type</th>
                   <th className="py-2.5 pr-4 text-right">Chunks</th>
                   <th className="py-2.5 pl-4 pr-3">Status</th>
+                  <th className="py-2.5 pl-3 pr-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line-subtle text-ink-secondary">
@@ -349,6 +369,37 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
                           <span aria-hidden="true">{ok ? "✓" : fail ? "!" : "●"}</span>
                           {doc.ingestion_status}
                         </span>
+                      </td>
+                      <td className="py-3 pl-3 pr-3 text-right">
+                        {doc.is_shared_sample ? (
+                          <span className="font-mono text-[0.66rem] text-ink-muted">Protected</span>
+                        ) : confirmDeleteId === doc.id ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={deletingId === doc.id}
+                              onClick={() => handleDeleteDoc(doc)}
+                              className="cursor-pointer rounded-md border border-danger-border bg-danger-soft px-2 py-0.5 text-[0.7rem] font-semibold text-danger disabled:opacity-60"
+                            >
+                              {deletingId === doc.id ? "Deleting…" : "Confirm"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="cursor-pointer rounded-md border border-line bg-surface px-2 py-0.5 text-[0.7rem] text-ink-muted hover:text-ink"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(doc.id)}
+                            className="cursor-pointer rounded-md border border-line px-2.5 py-1 text-[0.7rem] font-medium text-ink-muted transition hover:border-danger-border hover:bg-danger-soft hover:text-danger"
+                          >
+                            Delete
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );

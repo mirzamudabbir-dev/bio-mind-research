@@ -3,6 +3,7 @@ import {
   createProject,
   fetchProjectDetail,
   inviteProjectMember,
+  removeProjectMember,
   type ProjectDetail,
   type ProjectSummary,
   type SavedSessionItem,
@@ -31,6 +32,26 @@ export function ProjectsPanel({
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"editor" | "viewer">("editor");
   const [inviteNotice, setInviteNotice] = useState<string | null>(null);
+  const [confirmRemoveId, setConfirmRemoveId] = useState<number | null>(null);
+  const [removingId, setRemovingId] = useState<number | null>(null);
+
+  const handleRemoveMember = async (memberId: number, email: string) => {
+    if (!selected) return;
+    setError(null);
+    setInviteNotice(null);
+    setRemovingId(memberId);
+    try {
+      await removeProjectMember(selected.id, memberId);
+      setConfirmRemoveId(null);
+      setInviteNotice(`Removed ${email} from ${selected.name}.`);
+      setSelected(await fetchProjectDetail(selected.id));
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove teammate.");
+    } finally {
+      setRemovingId(null);
+    }
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -247,9 +268,40 @@ export function ProjectsPanel({
                         <span className="font-medium text-ink">{m.display_name || m.email}</span>
                         <span className="ml-2 font-mono text-xs text-ink-muted">{m.email}</span>
                       </div>
-                      <span className="rounded-full border border-line bg-surface-subtle px-2.5 py-0.5 font-mono text-[0.66rem] capitalize text-ink-secondary">
-                        {m.role} · {m.status}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-full border border-line bg-surface-subtle px-2.5 py-0.5 font-mono text-[0.66rem] capitalize text-ink-secondary">
+                          {m.role} · {m.status}
+                        </span>
+                        {selected.role === "owner" && m.role !== "owner" && (
+                          confirmRemoveId === m.id ? (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={removingId === m.id}
+                                onClick={() => handleRemoveMember(m.id, m.email)}
+                                className="cursor-pointer rounded-md border border-danger-border bg-danger-soft px-2 py-0.5 text-[0.7rem] font-semibold text-danger disabled:opacity-60"
+                              >
+                                {removingId === m.id ? "Removing…" : "Confirm"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRemoveId(null)}
+                                className="cursor-pointer rounded-md border border-line bg-surface px-2 py-0.5 text-[0.7rem] text-ink-muted hover:text-ink"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRemoveId(m.id)}
+                              className="cursor-pointer rounded-md border border-line px-2 py-0.5 text-[0.7rem] font-medium text-ink-muted transition hover:border-danger-border hover:bg-danger-soft hover:text-danger"
+                            >
+                              Remove
+                            </button>
+                          )
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ul>
