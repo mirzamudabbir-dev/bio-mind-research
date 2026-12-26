@@ -1,124 +1,130 @@
 @import "tailwindcss";
 
 /*
- * BioMind Design System v2 — Obsidian Biome
- * Dual-theme adaptive architecture using CSS color-scheme + light-dark().
- * Typography: Space Grotesk (Display) / IBM Plex Sans (UI & Prose) / JetBrains Mono (Genomics & Metrics)
+ * BioMind Design System v3 — Real CPK Molecular Palette
+ * Grounded in authentic structural biology CPK / A-T-C-G colors:
+ *   C (Cytosine) / N (Nitrogen) : Sapphire Blue   (#3B82F6 / #1D4ED8)
+ *   A (Adenine)                 : Bio Emerald     (#22C55E / #047857)
+ *   G (Guanine) / P (Phosphorus): Amber Gold      (#F59E0B / #B45309)
+ *   T (Thymine) / O (Oxygen)    : Crimson Ruby    (#F43F5E / #BE123C)
+ *   C (Carbon)                  : Graphite Pearl  (#94A3B8 / #475569)
  */
 
 :root {
   color-scheme: light dark;
 
-  /* Raw palette pairs */
-  --bm-canvas-light: #F3F6FA;
-  --bm-canvas-dark: #060A12;
+  /* Raw palette pairs — Light (Brightfield Microscopy) / Dark (Obsidian Chamber) */
+  --bm-canvas-light: #F3F4F7;
+  --bm-canvas-dark: #080B10;
 
-  --bm-surface-light: #FFFFFF;
-  --bm-surface-dark: #0C1320;
+  --bm-surface-light: rgba(255, 255, 255, 0.86);
+  --bm-surface-dark: rgba(13, 18, 26, 0.78);
 
-  --bm-surface-subtle-light: #F7F9FC;
-  --bm-surface-subtle-dark: #101A2B;
+  --bm-surface-subtle-light: rgba(247, 248, 250, 0.88);
+  --bm-surface-subtle-dark: rgba(19, 25, 36, 0.76);
 
-  --bm-surface-muted-light: #E8EEF5;
-  --bm-surface-muted-dark: #162338;
+  --bm-surface-muted-light: rgba(232, 235, 241, 0.9);
+  --bm-surface-muted-dark: rgba(26, 34, 48, 0.82);
 
-  --bm-glass-light: rgba(255, 255, 255, 0.86);
-  --bm-glass-dark: rgba(11, 18, 30, 0.78);
+  --bm-glass-light: rgba(255, 255, 255, 0.80);
+  --bm-glass-dark: rgba(11, 15, 22, 0.74);
 
-  --bm-ink-light: #0B1220;
-  --bm-ink-dark: #EDF3FB;
+  /* Ink / text */
+  --bm-ink-light: #0F141D;
+  --bm-ink-dark: #F1F5F9;
 
-  --bm-ink-2-light: #304156;
-  --bm-ink-2-dark: #B5C5D9;
+  --bm-ink-2-light: #334155;
+  --bm-ink-2-dark: #C2CDD9;
 
-  --bm-ink-muted-light: #52647D;
-  --bm-ink-muted-dark: #8297B2;
+  --bm-ink-muted-light: #526072;
+  --bm-ink-muted-dark: #8B9BB0;
 
-  --bm-line-light: #D5DFEC;
-  --bm-line-dark: rgba(148, 179, 214, 0.16);
+  /* Hairlines & input boundaries */
+  --bm-line-light: rgba(15, 23, 42, 0.12);
+  --bm-line-dark: rgba(203, 213, 225, 0.14);
 
-  --bm-line-subtle-light: #E5ECF4;
-  --bm-line-subtle-dark: rgba(148, 179, 214, 0.10);
+  --bm-line-subtle-light: rgba(15, 23, 42, 0.075);
+  --bm-line-subtle-dark: rgba(203, 213, 225, 0.085);
 
-  --bm-line-input-light: #8192A8;
-  --bm-line-input-dark: rgba(148, 179, 214, 0.34);
+  --bm-line-input-light: #7D8B9E;
+  --bm-line-input-dark: rgba(148, 163, 184, 0.36);
 
-  --bm-line-input-hover-light: #556880;
-  --bm-line-input-hover-dark: rgba(34, 211, 238, 0.62);
+  --bm-line-input-hover-light: #1D4ED8;
+  --bm-line-input-hover-dark: rgba(96, 165, 250, 0.7);
 
-  /* Brand — Bioluminescent Cyan (dark) / Deep Oceanic Teal (light) */
-  --bm-brand-light: #0B6E7E;
-  --bm-brand-dark: #22D3EE;
+  /* Brand Primary — CPK Nitrogen / Cytosine Sapphire Blue */
+  --bm-brand-light: #1D4ED8;
+  --bm-brand-dark: #4F8DF9;
 
-  --bm-brand-hover-light: #085562;
-  --bm-brand-hover-dark: #67E8F9;
+  --bm-brand-hover-light: #1E40AF;
+  --bm-brand-hover-dark: #74A6FB;
 
   --bm-brand-ink-on-light: #FFFFFF;
-  --bm-brand-ink-on-dark: #041A22;
+  --bm-brand-ink-on-dark: #050F21;
 
-  --bm-brand-soft-light: #E2F3F6;
-  --bm-brand-soft-dark: rgba(34, 211, 238, 0.11);
+  --bm-brand-soft-light: rgba(29, 78, 216, 0.09);
+  --bm-brand-soft-dark: rgba(79, 141, 249, 0.14);
 
-  --bm-brand-soft-border-light: #A5D6DE;
-  --bm-brand-soft-border-dark: rgba(34, 211, 238, 0.32);
+  --bm-brand-soft-border-light: rgba(29, 78, 216, 0.28);
+  --bm-brand-soft-border-dark: rgba(96, 165, 250, 0.36);
 
-  --bm-brand-text-light: #075361;
-  --bm-brand-text-dark: #67E8F9;
+  --bm-brand-text-light: #1E40AF;
+  --bm-brand-text-dark: #8BB8FF;
 
-  /* Bio / Verified — Emerald */
-  --bm-bio-light: #057A55;
-  --bm-bio-dark: #34D399;
+  /* Bio / Verified — Adenine Emerald Green */
+  --bm-bio-light: #047857;
+  --bm-bio-dark: #22C55E;
 
-  --bm-bio-soft-light: #E6F7F1;
-  --bm-bio-soft-dark: rgba(52, 211, 153, 0.11);
+  --bm-bio-soft-light: rgba(4, 120, 87, 0.09);
+  --bm-bio-soft-dark: rgba(34, 197, 94, 0.13);
 
-  --bm-bio-border-light: #9FDCC5;
-  --bm-bio-border-dark: rgba(52, 211, 153, 0.32);
+  --bm-bio-border-light: rgba(4, 120, 87, 0.28);
+  --bm-bio-border-dark: rgba(34, 197, 94, 0.35);
 
   --bm-bio-text-light: #065F46;
-  --bm-bio-text-dark: #6EE7B7;
+  --bm-bio-text-dark: #6EE7A8;
 
-  /* Neural / Compute — Indigo */
-  --bm-neural-light: #4338CA;
-  --bm-neural-dark: #818CF8;
+  /* Phosphorus / Guanine — Warm Amber Gold */
+  --bm-neural-light: #B45309;
+  --bm-neural-dark: #F59E0B;
 
-  --bm-neural-soft-light: #ECEFFE;
-  --bm-neural-soft-dark: rgba(129, 140, 248, 0.12);
+  --bm-neural-soft-light: rgba(180, 83, 9, 0.09);
+  --bm-neural-soft-dark: rgba(245, 158, 11, 0.13);
 
-  --bm-neural-border-light: #BFC7F7;
-  --bm-neural-border-dark: rgba(129, 140, 248, 0.32);
+  --bm-neural-border-light: rgba(180, 83, 9, 0.28);
+  --bm-neural-border-dark: rgba(245, 158, 11, 0.35);
 
-  /* Warning — Amber */
+  /* Warning — Amber Gold (matches CPK Phosphorus) */
   --bm-warn-light: #92400E;
   --bm-warn-dark: #FBBF24;
 
-  --bm-warn-soft-light: #FEF5E3;
-  --bm-warn-soft-dark: rgba(251, 191, 36, 0.11);
+  --bm-warn-soft-light: rgba(217, 119, 6, 0.1);
+  --bm-warn-soft-dark: rgba(245, 158, 11, 0.13);
 
-  --bm-warn-border-light: #E9C77E;
-  --bm-warn-border-dark: rgba(251, 191, 36, 0.32);
+  --bm-warn-border-light: rgba(217, 119, 6, 0.32);
+  --bm-warn-border-dark: rgba(251, 191, 36, 0.35);
 
-  /* Danger — Coral Rose */
-  --bm-danger-light: #9F1239;
-  --bm-danger-dark: #FB7185;
+  /* Danger / Oxygen / Thymine — Ruby Crimson */
+  --bm-danger-light: #BE123C;
+  --bm-danger-dark: #F43F5E;
 
-  --bm-danger-soft-light: #FDECEF;
-  --bm-danger-soft-dark: rgba(251, 113, 133, 0.12);
+  --bm-danger-soft-light: rgba(190, 18, 60, 0.09);
+  --bm-danger-soft-dark: rgba(244, 63, 94, 0.14);
 
-  --bm-danger-border-light: #F1B3BE;
-  --bm-danger-border-dark: rgba(251, 113, 133, 0.34);
+  --bm-danger-border-light: rgba(190, 18, 60, 0.3);
+  --bm-danger-border-dark: rgba(244, 63, 94, 0.38);
 
-  /* Nucleotide colors */
-  --bm-nt-a-light: #057A55;
-  --bm-nt-a-dark: #34D399;
+  /* Authentic DNA Base-Pair Colors (A/T/C/G) */
+  --bm-nt-a-light: #15803D;
+  --bm-nt-a-dark: #4ADE80;
   --bm-nt-t-light: #BE123C;
   --bm-nt-t-dark: #FB7185;
-  --bm-nt-c-light: #0369A1;
-  --bm-nt-c-dark: #38BDF8;
+  --bm-nt-c-light: #1D4ED8;
+  --bm-nt-c-dark: #60A5FA;
   --bm-nt-g-light: #B45309;
   --bm-nt-g-dark: #FBBF24;
 
-  /* Resolved semantic tokens — fallback follows prefers-color-scheme */
+  /* Resolved semantic defaults (dark fallback) */
   --bm-canvas: var(--bm-canvas-dark);
   --bm-surface: var(--bm-surface-dark);
   --bm-surface-subtle: var(--bm-surface-subtle-dark);
@@ -155,16 +161,15 @@
   --bm-nt-c: var(--bm-nt-c-dark);
   --bm-nt-g: var(--bm-nt-g-dark);
 
-  --bm-glow-1: rgba(34, 211, 238, 0.13);
-  --bm-glow-2: rgba(52, 211, 153, 0.085);
-  --bm-glow-3: rgba(129, 140, 248, 0.09);
-  --bm-grid-line: rgba(148, 179, 214, 0.045);
-  --bm-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 10px 30px -12px rgba(0, 0, 0, 0.55);
-  --bm-shadow-elevated: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 24px 60px -18px rgba(0, 0, 0, 0.72);
-  --bm-shadow-btn: 0 0 0 1px rgba(34, 211, 238, 0.25), 0 6px 20px -6px rgba(34, 211, 238, 0.45);
-  --bm-scrollbar-thumb: #3B4E6B;
-  --bm-scrollbar-track: #0C1320;
-  --bm-selection-bg: rgba(34, 211, 238, 0.28);
+  --bm-ambient-img-opacity: 0.42;
+  --bm-ambient-3d-opacity: 0.56;
+  --bm-ambient-scrim: radial-gradient(ellipse 75% 70% at 50% 45%, rgba(8, 11, 16, 0.34) 0%, rgba(8, 11, 16, 0.72) 70%, rgba(8, 11, 16, 0.90) 100%);
+  --bm-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 14px 36px -14px rgba(0, 0, 0, 0.65);
+  --bm-shadow-elevated: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 26px 64px -20px rgba(0, 0, 0, 0.78);
+  --bm-shadow-btn: 0 0 0 1px rgba(96, 165, 250, 0.28), 0 6px 20px -6px rgba(59, 130, 246, 0.52);
+  --bm-scrollbar-thumb: #475569;
+  --bm-scrollbar-track: #0D121A;
+  --bm-selection-bg: rgba(79, 141, 249, 0.3);
   --bm-selection-ink: #FFFFFF;
 }
 
@@ -205,21 +210,20 @@
     --bm-nt-t: var(--bm-nt-t-light);
     --bm-nt-c: var(--bm-nt-c-light);
     --bm-nt-g: var(--bm-nt-g-light);
-    --bm-glow-1: rgba(11, 110, 126, 0.085);
-    --bm-glow-2: rgba(5, 122, 85, 0.06);
-    --bm-glow-3: rgba(67, 56, 202, 0.055);
-    --bm-grid-line: rgba(11, 18, 32, 0.036);
-    --bm-shadow-card: 0 1px 2px rgba(11, 18, 32, 0.04), 0 8px 24px -10px rgba(11, 18, 32, 0.08);
-    --bm-shadow-elevated: 0 4px 10px rgba(11, 18, 32, 0.05), 0 22px 48px -18px rgba(11, 18, 32, 0.14);
-    --bm-shadow-btn: 0 1px 2px rgba(8, 85, 98, 0.25), 0 6px 18px -6px rgba(11, 110, 126, 0.35);
-    --bm-scrollbar-thumb: #8192A8;
-    --bm-scrollbar-track: #E8EEF5;
-    --bm-selection-bg: #CDECF1;
-    --bm-selection-ink: #075361;
+    --bm-ambient-img-opacity: 0.14;
+    --bm-ambient-3d-opacity: 0.28;
+    --bm-ambient-scrim: radial-gradient(ellipse 75% 70% at 50% 45%, rgba(243, 244, 247, 0.52) 0%, rgba(243, 244, 247, 0.84) 70%, rgba(243, 244, 247, 0.96) 100%);
+    --bm-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px -12px rgba(15, 23, 42, 0.10);
+    --bm-shadow-elevated: 0 4px 12px rgba(15, 23, 42, 0.06), 0 24px 52px -18px rgba(15, 23, 42, 0.16);
+    --bm-shadow-btn: 0 1px 2px rgba(29, 78, 216, 0.28), 0 6px 18px -6px rgba(29, 78, 216, 0.4);
+    --bm-scrollbar-thumb: #94A3B8;
+    --bm-scrollbar-track: #E8EBF1;
+    --bm-selection-bg: #DBEAFE;
+    --bm-selection-ink: #1E3A8A;
   }
 }
 
-/* Native light-dark() adaptation for zero-JS & instant meta toggle */
+/* Native light-dark() adaptation */
 @supports (color: light-dark(white, black)) {
   :root {
     --bm-canvas: light-dark(var(--bm-canvas-light), var(--bm-canvas-dark));
@@ -257,30 +261,32 @@
     --bm-nt-t: light-dark(var(--bm-nt-t-light), var(--bm-nt-t-dark));
     --bm-nt-c: light-dark(var(--bm-nt-c-light), var(--bm-nt-c-dark));
     --bm-nt-g: light-dark(var(--bm-nt-g-light), var(--bm-nt-g-dark));
-    --bm-glow-1: light-dark(rgba(11, 110, 126, 0.085), rgba(34, 211, 238, 0.13));
-    --bm-glow-2: light-dark(rgba(5, 122, 85, 0.06), rgba(52, 211, 153, 0.085));
-    --bm-glow-3: light-dark(rgba(67, 56, 202, 0.055), rgba(129, 140, 248, 0.09));
-    --bm-grid-line: light-dark(rgba(11, 18, 32, 0.036), rgba(148, 179, 214, 0.045));
-    --bm-scrollbar-thumb: light-dark(#8192A8, #3B4E6B);
-    --bm-scrollbar-track: light-dark(#E8EEF5, #0C1320);
-    --bm-selection-bg: light-dark(#CDECF1, rgba(34, 211, 238, 0.28));
-    --bm-selection-ink: light-dark(#075361, #FFFFFF);
+    --bm-scrollbar-thumb: light-dark(#94A3B8, #475569);
+    --bm-scrollbar-track: light-dark(#E8EBF1, #0D121A);
+    --bm-selection-bg: light-dark(#DBEAFE, rgba(79, 141, 249, 0.3));
+    --bm-selection-ink: light-dark(#1E3A8A, #FFFFFF);
   }
 }
 
-/* Explicit meta-driven theme override (syncs with ThemeToggle) */
+/* Explicit meta-driven theme overrides */
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
   color-scheme: dark;
-  --bm-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 10px 30px -12px rgba(0, 0, 0, 0.55);
-  --bm-shadow-elevated: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 24px 60px -18px rgba(0, 0, 0, 0.72);
-  --bm-shadow-btn: 0 0 0 1px rgba(34, 211, 238, 0.25), 0 6px 20px -6px rgba(34, 211, 238, 0.45);
+  --bm-ambient-img-opacity: 0.42;
+  --bm-ambient-3d-opacity: 0.56;
+  --bm-ambient-scrim: radial-gradient(ellipse 75% 70% at 50% 45%, rgba(8, 11, 16, 0.34) 0%, rgba(8, 11, 16, 0.72) 70%, rgba(8, 11, 16, 0.90) 100%);
+  --bm-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 14px 36px -14px rgba(0, 0, 0, 0.65);
+  --bm-shadow-elevated: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 26px 64px -20px rgba(0, 0, 0, 0.78);
+  --bm-shadow-btn: 0 0 0 1px rgba(96, 165, 250, 0.28), 0 6px 20px -6px rgba(59, 130, 246, 0.52);
 }
 
 :root:has(> head > meta[name="color-scheme"][content="light"]) {
   color-scheme: light;
-  --bm-shadow-card: 0 1px 2px rgba(11, 18, 32, 0.04), 0 8px 24px -10px rgba(11, 18, 32, 0.08);
-  --bm-shadow-elevated: 0 4px 10px rgba(11, 18, 32, 0.05), 0 22px 48px -18px rgba(11, 18, 32, 0.14);
-  --bm-shadow-btn: 0 1px 2px rgba(8, 85, 98, 0.25), 0 6px 18px -6px rgba(11, 110, 126, 0.35);
+  --bm-ambient-img-opacity: 0.14;
+  --bm-ambient-3d-opacity: 0.28;
+  --bm-ambient-scrim: radial-gradient(ellipse 75% 70% at 50% 45%, rgba(243, 244, 247, 0.52) 0%, rgba(243, 244, 247, 0.84) 70%, rgba(243, 244, 247, 0.96) 100%);
+  --bm-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px -12px rgba(15, 23, 42, 0.10);
+  --bm-shadow-elevated: 0 4px 12px rgba(15, 23, 42, 0.06), 0 24px 52px -18px rgba(15, 23, 42, 0.16);
+  --bm-shadow-btn: 0 1px 2px rgba(29, 78, 216, 0.28), 0 6px 18px -6px rgba(29, 78, 216, 0.4);
 }
 
 /* Tailwind v4 theme bridge */
@@ -343,11 +349,6 @@
     line-height: 1.5;
     text-align: start;
     background-color: var(--bm-canvas);
-    background-image:
-      radial-gradient(ellipse 68% 42% at 15% -6%, var(--bm-glow-1), transparent 64%),
-      radial-gradient(ellipse 52% 38% at 88% 4%, var(--bm-glow-2), transparent 62%),
-      radial-gradient(ellipse 50% 45% at 62% 104%, var(--bm-glow-3), transparent 62%);
-    background-attachment: fixed;
     min-block-size: 100dvh;
   }
 
@@ -412,40 +413,39 @@
   }
 }
 
-/* Surface & Architectural Utilities */
-.bm-grid-bg {
-  background-image:
-    linear-gradient(to right, var(--bm-grid-line) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--bm-grid-line) 1px, transparent 1px);
-  background-size: 36px 36px;
-}
-
+/* Smoked / frosted glass panels letting the full-screen DNA breathe underneath */
 .bm-glass-panel {
   background-color: var(--bm-glass);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
 }
 
 .bm-card {
   background-color: var(--bm-surface);
   border: 1px solid var(--bm-line);
   box-shadow: var(--bm-shadow-card);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
 }
 
 .bm-card-glow {
   background-color: var(--bm-surface);
   border: 1px solid var(--bm-line);
   box-shadow: var(--bm-shadow-elevated);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
   position: relative;
 }
 
+/* Signature C · A · G · T real DNA accent beam */
 .bm-accent-rule {
   block-size: 2px;
   background-image: linear-gradient(
     90deg,
-    var(--bm-brand) 0%,
-    var(--bm-bio) 48%,
-    var(--bm-neural) 100%
+    #3B82F6 0%,
+    #22C55E 34%,
+    #F59E0B 68%,
+    #F43F5E 100%
   );
 }
 
@@ -518,7 +518,6 @@
   font-family: var(--font-display);
 }
 
-/* Motion — gated with prefers-reduced-motion */
 @keyframes bm-fade-up {
   from {
     opacity: 0;
@@ -541,12 +540,12 @@
   }
 }
 
-@keyframes bm-shimmer {
-  0% {
-    transform: translateX(-100%);
+@keyframes bm-slow-drift {
+  0%, 100% {
+    transform: scale(1.03) translate3d(0, 0, 0);
   }
-  100% {
-    transform: translateX(220%);
+  50% {
+    transform: scale(1.07) translate3d(-0.6%, -0.4%, 0);
   }
 }
 
@@ -573,13 +572,18 @@
   }
 }
 
+.bm-ambient-drift {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: bm-slow-drift 28s ease-in-out infinite;
+  }
+}
+
 .bm-splash-exiting {
   @media (prefers-reduced-motion: no-preference) {
     animation: bm-splash-exit 520ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
   }
 }
 
-/* Accessible visually-hidden helper */
 .visually-hidden:where(:not(:focus-within, :active)) {
   position: absolute !important;
   clip-path: inset(50%) !important;
@@ -592,7 +596,6 @@
   white-space: nowrap !important;
 }
 
-/* Fallback scrollbar for browsers without scrollbar-color */
 @supports not (scrollbar-color: auto) {
   ::-webkit-scrollbar {
     width: 10px;
@@ -607,7 +610,6 @@
   }
 }
 
-/* Forced Colors (Windows High Contrast) safeguards */
 @media (forced-colors: active) {
   .bm-card,
   .bm-card-glow,
@@ -623,7 +625,6 @@
   }
 }
 
-/* Clean academic print / Save-as-PDF layout */
 @media print {
   @page {
     margin: 14mm;
@@ -652,7 +653,6 @@
 
   header,
   nav,
-  aside[data-shell-sidebar],
   .no-print {
     display: none !important;
   }
@@ -669,6 +669,7 @@
     box-shadow: none !important;
     border-color: #CBD5E1 !important;
     background: #FFFFFF !important;
+    backdrop-filter: none !important;
   }
 
   .break-inside-avoid {

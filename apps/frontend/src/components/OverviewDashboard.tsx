@@ -83,7 +83,7 @@ export function OverviewDashboard({
             </div>
           </div>
 
-          <div className="relative hidden h-60 overflow-hidden rounded-2xl border border-line bg-[#04070D] lg:col-span-4 lg:block">
+          <div className="relative hidden h-60 overflow-hidden rounded-2xl border border-line bg-[#080B10] lg:col-span-4 lg:block">
             <img
               src="/dna-studio.jpg"
               alt=""
@@ -95,8 +95,8 @@ export function OverviewDashboard({
                 <RealDna3D mode="hero" interactive tiltZ={-0.38} distance={48} speed={0.75} particles={false} />
               </Suspense>
             </div>
-            <span className="pointer-events-none absolute bottom-2.5 right-3 rounded-full border border-white/15 bg-black/60 px-2 py-0.5 font-mono text-[0.58rem] uppercase tracking-[0.12em] text-[#67E8F9] backdrop-blur-md">
-              PDB: 1BNA · 3D
+            <span className="pointer-events-none absolute bottom-2.5 right-3 rounded-full border border-white/15 bg-black/60 px-2 py-0.5 font-mono text-[0.58rem] uppercase tracking-[0.12em] text-[#FBBF24] backdrop-blur-md">
+              PDB: 1BNA · CPK 3D
             </span>
           </div>
         </div>

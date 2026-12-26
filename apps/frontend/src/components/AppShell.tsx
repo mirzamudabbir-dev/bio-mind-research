@@ -1,8 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { NavPage } from "../types";
 import type { UserProfile } from "../api";
 import { BrandMark } from "./BrandMark";
 import { ThemeToggle } from "./ThemeToggle";
+
+const RealDna3D = lazy(() =>
+  import("./RealDna3D").then((m) => ({ default: m.RealDna3D })),
+);
+
+const AMBIENT_KEY = "biomind-ambient-dna";
 
 interface AppShellProps {
   page: NavPage;
@@ -111,7 +117,26 @@ export function AppShell({
   const [editName, setEditName] = useState(profile?.display_name ?? "");
   const [editInst, setEditInst] = useState(profile?.institution ?? "");
   const [saving, setSaving] = useState(false);
+  const [ambientDna, setAmbientDna] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(AMBIENT_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
   const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const toggleAmbientDna = () => {
+    setAmbientDna((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(AMBIENT_KEY, next ? "1" : "0");
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!accountOpen) return;
@@ -152,7 +177,46 @@ export function AppShell({
 
   return (
     <div className="relative min-h-dvh">
-      {/* Subtle hairline top energy ribbon */}
+      {/* Full-screen Ambient Real DNA Stage (spans every page edge-to-edge) */}
+      <div
+        aria-hidden="true"
+        className="no-print pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-canvas"
+      >
+        {/* Instant photorealistic CPK DNA macro backdrop */}
+        <img
+          src="/dna-studio.jpg"
+          alt=""
+          className={`h-full w-full object-cover ${ambientDna ? "bm-ambient-drift" : ""}`}
+          style={{ opacity: "var(--bm-ambient-img-opacity)" }}
+        />
+
+        {/* Live WebGL PDB:1BNA crystal structure spanning full viewport */}
+        {ambientDna && (
+          <div
+            className="absolute inset-0"
+            style={{ opacity: "var(--bm-ambient-3d-opacity)" }}
+          >
+            <Suspense fallback={null}>
+              <RealDna3D
+                mode="backdrop"
+                interactive={false}
+                tiltZ={-0.62}
+                distance={36}
+                speed={0.28}
+                particles
+              />
+            </Suspense>
+          </div>
+        )}
+
+        {/* Theme-adaptive readability scrim so cards & text remain crystal clear */}
+        <div
+          className="absolute inset-0"
+          style={{ background: "var(--bm-ambient-scrim)" }}
+        />
+      </div>
+
+      {/* Subtle hairline top C · A · G · T DNA energy ribbon */}
       <div className="bm-accent-rule no-print fixed inset-x-0 top-0 z-30" aria-hidden="true" />
 
       {/* Minimal Floating Top Corners — zero full-width bar clutter */}
@@ -286,6 +350,22 @@ export function AppShell({
                     >
                       <span>Edit profile</span>
                       <span aria-hidden="true">→</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleAmbientDna}
+                      className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-ink-secondary transition hover:bg-surface-muted hover:text-ink"
+                    >
+                      <span>Ambient 3D DNA</span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 font-mono text-[0.62rem] font-semibold uppercase ${
+                          ambientDna
+                            ? "bg-bio-soft text-bio-ink"
+                            : "bg-surface-muted text-ink-muted"
+                        }`}
+                      >
+                        {ambientDna ? "On" : "Off"}
+                      </span>
                     </button>
                     <button
                       type="button"

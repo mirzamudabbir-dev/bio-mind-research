@@ -63,7 +63,7 @@ export function AuthGate() {
   return (
     <div className="grid min-h-dvh bg-canvas lg:grid-cols-12">
       {/* Left: Photorealistic DNA sculpture + interactive PDB:1BNA 3D WebGL toggle */}
-      <aside className="relative hidden overflow-hidden bg-[#04070D] text-[#EDF3FB] lg:col-span-7 lg:flex lg:flex-col lg:justify-between">
+      <aside className="relative hidden overflow-hidden bg-[#080B10] text-[#F1F5F9] lg:col-span-7 lg:flex lg:flex-col lg:justify-between">
         {/* Background studio macro render */}
         <img
           src="/dna-studio.jpg"
@@ -114,9 +114,9 @@ export function AuthGate() {
             <BrandMark className="size-10" />
             <div>
               <div className="bm-display text-lg font-bold tracking-tight text-white">
-                Bio<span className="text-[#22D3EE]">Mind</span>
+                Bio<span className="text-[#4F8DF9]">Mind</span>
               </div>
-              <div className="font-mono text-[0.65rem] uppercase tracking-[0.16em] text-[#67E8F9]">
+              <div className="font-mono text-[0.65rem] uppercase tracking-[0.16em] text-[#8BB8FF]">
                 Genomic Intelligence Platform
               </div>
             </div>
@@ -129,7 +129,7 @@ export function AuthGate() {
                 onClick={() => setVisualMode("studio")}
                 className={`cursor-pointer rounded-full px-3 py-1 font-mono text-[0.62rem] uppercase tracking-[0.1em] transition ${
                   visualMode === "studio"
-                    ? "bg-[#22D3EE] text-[#041A22] font-semibold"
+                    ? "bg-[#4F8DF9] font-semibold text-[#050F21]"
                     : "text-white/75 hover:text-white"
                 }`}
               >
@@ -140,7 +140,7 @@ export function AuthGate() {
                 onClick={() => setVisualMode("3d")}
                 className={`cursor-pointer rounded-full px-3 py-1 font-mono text-[0.62rem] uppercase tracking-[0.1em] transition ${
                   visualMode === "3d"
-                    ? "bg-[#22D3EE] text-[#041A22] font-semibold"
+                    ? "bg-[#4F8DF9] font-semibold text-[#050F21]"
                     : "text-white/75 hover:text-white"
                 }`}
               >
@@ -161,8 +161,8 @@ export function AuthGate() {
 
         <div className="relative z-10 max-w-xl px-10 pb-10">
           {visualMode === "3d" && (
-            <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#22D3EE]/35 bg-black/55 px-3 py-1 font-mono text-[0.64rem] uppercase tracking-[0.12em] text-[#67E8F9] backdrop-blur-md">
-              Drag to rotate real B-DNA crystal structure (486 atoms · 1.9 Å)
+            <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#4F8DF9]/40 bg-black/55 px-3 py-1 font-mono text-[0.64rem] uppercase tracking-[0.12em] text-[#8BB8FF] backdrop-blur-md">
+              Drag to rotate real B-DNA crystal structure (486 atoms · CPK colors)
             </p>
           )}
           <h1 className="bm-display text-4xl font-bold leading-[1.06] tracking-[-0.03em] text-white xl:text-5xl">
@@ -187,7 +187,7 @@ export function AuthGate() {
                   {stat.label}
                 </div>
                 <div className="mt-1 font-mono text-sm font-semibold text-white">{stat.value}</div>
-                <div className="mt-0.5 text-[0.68rem] text-[#67E8F9]">{stat.note}</div>
+                <div className="mt-0.5 text-[0.68rem] text-[#FBBF24]">{stat.note}</div>
               </div>
             ))}
           </div>

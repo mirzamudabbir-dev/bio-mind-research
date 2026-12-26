@@ -67,11 +67,11 @@ export function DnaSplash({ onComplete }: DnaSplashProps) {
       role="dialog"
       aria-label="BioMind startup animation"
       aria-modal="true"
-      className={`fixed inset-0 z-50 flex flex-col justify-between overflow-hidden bg-[#04070D] text-[#EDF3FB] ${
+      className={`fixed inset-0 z-50 flex flex-col justify-between overflow-hidden bg-[#080B10] text-[#F1F5F9] ${
         exiting ? "bm-splash-exiting pointer-events-none" : ""
       }`}
     >
-      {/* Layer 1: Instant photorealistic macro DNA studio backdrop */}
+      {/* Layer 1: Instant photorealistic CPK DNA studio backdrop */}
       <img
         src="/dna-studio.jpg"
         alt=""
@@ -83,23 +83,23 @@ export function DnaSplash({ onComplete }: DnaSplashProps) {
         }}
       />
 
-      {/* Layer 2: Soft cinematic vignette so edges blend deeply */}
+      {/* Layer 2: Soft cinematic vignette */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            "radial-gradient(ellipse 68% 62% at 50% 48%, rgba(4,7,13,0.12) 0%, rgba(4,7,13,0.72) 72%, rgba(4,7,13,0.96) 100%)",
+            "radial-gradient(ellipse 68% 62% at 50% 48%, rgba(8,11,16,0.12) 0%, rgba(8,11,16,0.72) 72%, rgba(8,11,16,0.96) 100%)",
         }}
       />
 
-      {/* Layer 3: Live WebGL 3D crystal structure overlaid softly for true parallax depth */}
-      <div className="pointer-events-none absolute inset-0 opacity-75">
+      {/* Layer 3: Live WebGL 3D crystal structure overlaid for true parallax depth */}
+      <div className="pointer-events-none absolute inset-0 opacity-80">
         <Suspense fallback={null}>
           <RealDna3D
             mode="splash"
             interactive={false}
-            tiltZ={-0.68}
+            tiltZ={-0.62}
             distance={40}
             speed={1.35}
             particles
@@ -112,44 +112,59 @@ export function DnaSplash({ onComplete }: DnaSplashProps) {
         <div className="flex items-center gap-2.5">
           <BrandMark className="size-8" />
           <span className="bm-display text-sm font-bold tracking-tight text-white">
-            Bio<span className="text-[#22D3EE]">Mind</span>
+            Bio<span className="text-[#4F8DF9]">Mind</span>
           </span>
         </div>
         <button
           type="button"
           onClick={triggerExit}
-          className="cursor-pointer rounded-full border border-white/20 bg-black/45 px-4 py-1.5 font-mono text-[0.68rem] uppercase tracking-[0.14em] text-white/85 backdrop-blur-md transition hover:border-[#22D3EE]/70 hover:text-white"
+          className="cursor-pointer rounded-full border border-white/20 bg-black/45 px-4 py-1.5 font-mono text-[0.68rem] uppercase tracking-[0.14em] text-white/85 backdrop-blur-md transition hover:border-[#4F8DF9]/70 hover:text-white"
         >
           Skip intro
         </button>
       </div>
 
-      {/* Bottom editorial lockup — leaves the photorealistic DNA sculpture unobstructed! */}
+      {/* Bottom editorial lockup */}
       <div className="relative z-10 mx-auto w-full max-w-3xl px-6 pb-10 sm:pb-12">
         <div className="flex flex-col items-center gap-4 text-center">
           <h1
             className="bm-display text-4xl font-bold tracking-[-0.04em] text-white sm:text-6xl"
-            style={{ textShadow: "0 6px 36px rgba(0,0,0,0.85)" }}
+            style={{ textShadow: "0 6px 36px rgba(0,0,0,0.88)" }}
           >
-            Bio<span className="text-[#22D3EE]">Mind</span>
+            Bio<span className="text-[#4F8DF9]">Mind</span>
           </h1>
-          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#060B14]/75 px-5 py-3.5 backdrop-blur-xl">
-            <div className="flex items-center justify-between font-mono text-[0.65rem] uppercase tracking-[0.12em] text-[#9FB2C9]">
+          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#080B10]/78 px-5 py-3.5 backdrop-blur-xl">
+            <div className="flex items-center justify-between font-mono text-[0.65rem] uppercase tracking-[0.12em] text-[#A9B8CA]">
               <span>{STAGES[stageIdx]}</span>
-              <span className="bm-tabular text-[#67E8F9]">{Math.round(progress * 100)}%</span>
+              <span className="bm-tabular text-[#8BB8FF]">{Math.round(progress * 100)}%</span>
             </div>
             <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-white/12">
               <div
                 className="h-full rounded-full"
                 style={{
                   width: `${progress * 100}%`,
-                  backgroundImage: "linear-gradient(90deg, #22D3EE 0%, #34D399 55%, #818CF8 100%)",
+                  backgroundImage:
+                    "linear-gradient(90deg, #3B82F6 0%, #22C55E 35%, #F59E0B 70%, #F43F5E 100%)",
                 }}
               />
             </div>
-            <p className="mt-2 font-mono text-[0.62rem] uppercase tracking-[0.16em] text-[#7D93AE]">
+            <p className="mt-2 font-mono text-[0.62rem] uppercase tracking-[0.16em] text-[#8B9BB0]">
               {SCAN_SEQ}
             </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-4 font-mono text-[0.62rem] uppercase tracking-[0.12em] text-[#A9B8CA]">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2 rounded-full bg-[#22C55E]" aria-hidden="true" /> Adenine (A)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2 rounded-full bg-[#F43F5E]" aria-hidden="true" /> Thymine (T)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2 rounded-full bg-[#3B82F6]" aria-hidden="true" /> Cytosine (C)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2 rounded-full bg-[#F59E0B]" aria-hidden="true" /> Guanine (G)
+            </span>
           </div>
         </div>
       </div>

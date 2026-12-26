@@ -9,35 +9,30 @@ import {
 
 interface RealDna3DProps {
   className?: string;
-  /** Interactive drag/parallax rotation */
   interactive?: boolean;
-  /** Pause continuous rotation (WCAG 2.2.2) */
   paused?: boolean;
-  /** Rotation speed multiplier */
   speed?: number;
-  /** Diagonal Z-axis tilt in radians */
   tiltZ?: number;
-  /** Camera distance factor */
   distance?: number;
-  /** Include ambient floating particle field */
   particles?: boolean;
-  /** Render slightly tighter glowing core for splash / mini badges */
-  mode?: "hero" | "splash" | "mini";
+  mode?: "hero" | "splash" | "mini" | "backdrop";
 }
 
-// Element radii (angstrom-scaled for crisp physical ball-and-stick sculpture)
-const ELEM_RADII = [0.46, 0.44, 0.42, 0.64]; // C, N, O, P
+// Angstrom-scaled CPK atomic radii (C, N, O, P)
+const ELEM_RADII = [0.46, 0.44, 0.43, 0.68];
 
-// Base ring colors (DA=Emerald, DT=Coral-Rose, DC=Sky-Cyan, DG=Champagne Gold)
-const BASE_COLORS = [0x2dd4a0, 0xfb7185, 0x38bdf8, 0xfbbf24];
-const CHAIN_BB_COLORS = [0x7dd3fc, 0xa5b4fc]; // Chain A / B frosted ribbons
+// True DNA Base-Pair Colors (DA=Emerald Green, DT=Crimson Red, DC=Cobalt Blue, DG=Amber Gold)
+const BASE_COLORS = [0x22c55e, 0xef4444, 0x3b82f6, 0xf59e0b];
+
+// True CPK Element Colors (Carbon=Graphite Pearl, Nitrogen=Sapphire Blue, Oxygen=Crimson Red, Phosphorus=Amber Gold)
+const CPK_COLORS = [0x94a3b8, 0x2563eb, 0xdc2626, 0xf59e0b];
 
 function createStudioEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
 
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x060b14);
+  envScene.background = new THREE.Color(0x090c12);
 
   const addPanel = (
     w: number,
@@ -45,7 +40,6 @@ function createStudioEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
     color: number,
     intensity: number,
     pos: [number, number, number],
-    lookAt: [number, number, number] = [0, 0, 0],
   ) => {
     const geo = new THREE.PlaneGeometry(w, h);
     const mat = new THREE.MeshBasicMaterial({
@@ -54,16 +48,16 @@ function createStudioEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(...pos);
-    mesh.lookAt(...lookAt);
+    mesh.lookAt(0, 0, 0);
     envScene.add(mesh);
   };
 
-  // Studio softbox lighting panels for crisp physical specular highlights
-  addPanel(14, 6, 0xffffff, 2.8, [10, 12, 10]);
-  addPanel(10, 12, 0x22d3ee, 2.1, [-12, 4, 8]);
-  addPanel(10, 10, 0x818cf8, 1.9, [12, -5, -10]);
-  addPanel(16, 4, 0x34d399, 1.4, [0, -11, 6]);
-  addPanel(8, 8, 0xe0f2fe, 2.0, [-6, 10, -10]);
+  // Museum-grade neutral + warm/cool balanced softboxes
+  addPanel(16, 7, 0xffffff, 2.8, [12, 13, 12]);
+  addPanel(12, 12, 0x60a5fa, 1.85, [-14, 5, 8]);
+  addPanel(12, 10, 0xfbbf24, 1.65, [14, -6, -9]);
+  addPanel(16, 5, 0x34d399, 1.05, [0, -12, 6]);
+  addPanel(10, 10, 0xf43f5e, 0.85, [-8, -8, -12]);
 
   const rt = pmrem.fromScene(envScene, 0.035);
   pmrem.dispose();
@@ -77,18 +71,18 @@ function createSoftDotTexture(): THREE.CanvasTexture {
   c.height = size;
   const ctx = c.getContext("2d")!;
   const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  grad.addColorStop(0, "rgba(255,255,255,0.95)");
-  grad.addColorStop(0.3, "rgba(180,235,255,0.55)");
+  grad.addColorStop(0, "rgba(255,255,255,0.92)");
+  grad.addColorStop(0.32, "rgba(220,230,245,0.48)");
   grad.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(c);
-  return tex;
+  return new THREE.CanvasTexture(c);
 }
 
 /**
- * Photorealistic WebGL Three.js renderer for the real X-ray crystal structure
- * of B-form DNA (RCSB PDB: 1BNA, 486 heavy atoms, 544 covalent bonds, 42 H-bonds).
+ * Photorealistic WebGL Three.js renderer for RCSB PDB: 1BNA (1.9 Å B-DNA dodecamer).
+ * Uses authentic CPK element coloring (C=pearl graphite, N=blue, O=red, P=amber gold)
+ * and standard DNA base-pair colors (A=green, T=red, C=blue, G=amber).
  */
 export function RealDna3D({
   className = "",
@@ -122,7 +116,7 @@ export function RealDna3D({
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = mode === "splash" ? 1.25 : 1.15;
+    renderer.toneMappingExposure = mode === "splash" ? 1.24 : mode === "backdrop" ? 1.08 : 1.16;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(renderer.domElement);
 
@@ -133,27 +127,25 @@ export function RealDna3D({
     const camera = new THREE.PerspectiveCamera(34, 1, 0.5, 220);
     camera.position.set(0, 0, distance);
 
-    // Three-point scientific studio lighting
-    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x0a1322, 0.7);
-    scene.add(hemi);
+    // Balanced scientific lighting (neutral key, sapphire & amber rim)
+    scene.add(new THREE.HemisphereLight(0xf1f5f9, 0x0f141d, 0.78));
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.4);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.55);
     keyLight.position.set(22, 26, 28);
     scene.add(keyLight);
 
-    const rimCyan = new THREE.DirectionalLight(0x22d3ee, 1.8);
-    rimCyan.position.set(-28, 12, -16);
-    scene.add(rimCyan);
+    const rimBlue = new THREE.DirectionalLight(0x60a5fa, 1.55);
+    rimBlue.position.set(-28, 12, -16);
+    scene.add(rimBlue);
 
-    const rimViolet = new THREE.DirectionalLight(0x818cf8, 1.35);
-    rimViolet.position.set(20, -18, -22);
-    scene.add(rimViolet);
+    const rimAmber = new THREE.DirectionalLight(0xfbbf24, 1.35);
+    rimAmber.position.set(22, -16, -20);
+    scene.add(rimAmber);
 
-    const fillEmerald = new THREE.PointLight(0x34d399, 28, 90, 1.6);
-    fillEmerald.position.set(-10, -12, 18);
-    scene.add(fillEmerald);
+    const fillGreen = new THREE.PointLight(0x22c55e, 18, 90, 1.7);
+    fillGreen.position.set(-10, -12, 18);
+    scene.add(fillGreen);
 
-    // Master DNA group (tilted real crystal structure)
     const rootGroup = new THREE.Group();
     rootGroup.rotation.z = tiltZ;
     rootGroup.rotation.x = 0.14;
@@ -162,8 +154,12 @@ export function RealDna3D({
     const spinGroup = new THREE.Group();
     rootGroup.add(spinGroup);
 
-    // 1. Real 486 Heavy Atoms (InstancedMesh with glossy ceramic PBR material)
-    const atomGeo = new THREE.SphereGeometry(1, mode === "mini" ? 12 : 24, mode === "mini" ? 10 : 18);
+    // 1. Real 486 Heavy Atoms — CPK backbone + A/T/C/G base colors
+    const atomGeo = new THREE.SphereGeometry(
+      1,
+      mode === "mini" ? 12 : mode === "backdrop" ? 18 : 24,
+      mode === "mini" ? 10 : mode === "backdrop" ? 14 : 18,
+    );
     const atomMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       roughness: 0.16,
@@ -177,7 +173,7 @@ export function RealDna3D({
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
 
-    DNA_1BNA_ATOMS.forEach(([x, y, z, elem, chain, res, isBB], i) => {
+    DNA_1BNA_ATOMS.forEach(([x, y, z, elem, _chain, res, isBB], i) => {
       const r = ELEM_RADII[elem] ?? 0.44;
       dummy.position.set(x, y, z);
       dummy.scale.setScalar(isBB && elem === 3 ? r * 1.18 : r);
@@ -186,18 +182,13 @@ export function RealDna3D({
       atomMesh.setMatrixAt(i, dummy.matrix);
 
       if (isBB) {
-        if (elem === 3) {
-          // Phosphorus spheres glow faintly in strand cyan / indigo
-          color.setHex(chain === 0 ? 0x22d3ee : 0x818cf8);
-        } else if (elem === 2) {
-          color.setHex(0xe2e8f0);
-        } else {
-          color.setHex(CHAIN_BB_COLORS[chain] ?? 0x94a3b8).multiplyScalar(0.86);
-        }
+        // Real CPK coloring on backbone (C=pearl graphite, O=red, P=amber gold)
+        color.setHex(CPK_COLORS[elem] ?? 0x94a3b8);
       } else {
-        // Real nitrogenous base rings colored by nucleotide identity (A/T/C/G)
+        // Real DNA base coloring (A=green, T=red, C=blue, G=amber) with subtle N lightening
         color.setHex(BASE_COLORS[res] ?? 0xffffff);
-        if (elem === 1) color.lerp(new THREE.Color(0xffffff), 0.18);
+        if (elem === 1) color.lerp(new THREE.Color(0xdbeafe), 0.22);
+        else if (elem === 2) color.lerp(new THREE.Color(0xfecaca), 0.18);
       }
       atomMesh.setColorAt(i, color);
     });
@@ -205,12 +196,12 @@ export function RealDna3D({
     if (atomMesh.instanceColor) atomMesh.instanceColor.needsUpdate = true;
     spinGroup.add(atomMesh);
 
-    // 2. Real 544 Covalent Bonds (Instanced cylinders oriented atom-to-atom)
+    // 2. Real 544 Covalent Bonds
     const bondGeo = new THREE.CylinderGeometry(0.145, 0.145, 1, mode === "mini" ? 6 : 12);
     const bondMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       roughness: 0.24,
-      metalness: 0.28,
+      metalness: 0.26,
       clearcoat: 0.85,
       envMapIntensity: 1.25,
     });
@@ -239,9 +230,9 @@ export function RealDna3D({
       bondMesh.setMatrixAt(i, dummy.matrix);
 
       if (a[6] === 1 && b[6] === 1) {
-        color.setHex(a[4] === 0 ? 0x38bdf8 : 0x818cf8).multiplyScalar(0.8);
+        color.setHex(a[4] === 0 ? 0x60a5fa : 0xfbbf24).multiplyScalar(0.75);
       } else {
-        color.setHex(BASE_COLORS[a[5]] ?? 0xcbd5e1).lerp(new THREE.Color(0xe2e8f0), 0.16);
+        color.setHex(BASE_COLORS[a[5]] ?? 0xcbd5e1).lerp(new THREE.Color(0xe2e8f0), 0.18);
       }
       bondMesh.setColorAt(i, color);
     });
@@ -249,22 +240,32 @@ export function RealDna3D({
     if (bondMesh.instanceColor) bondMesh.instanceColor.needsUpdate = true;
     spinGroup.add(bondMesh);
 
-    // 3. Smooth translucent frosted-glass sugar-phosphate backbone ribbons (real 1BNA splines)
-    const buildRibbon = (pts: ReadonlyArray<readonly [number, number, number]>, hex: number, emissiveHex: number) => {
+    // 3. Smooth translucent frosted-glass sugar-phosphate ribbons (Sapphire A + Warm Amber-Gold B)
+    const buildRibbon = (
+      pts: ReadonlyArray<readonly [number, number, number]>,
+      hex: number,
+      emissiveHex: number,
+    ) => {
       const vectors = pts.map(([x, y, z]) => new THREE.Vector3(x, y, z));
       const curve = new THREE.CatmullRomCurve3(vectors, false, "centripetal", 0.5);
-      const tubeGeo = new THREE.TubeGeometry(curve, mode === "mini" ? 72 : 160, 0.54, mode === "mini" ? 10 : 18, false);
+      const tubeGeo = new THREE.TubeGeometry(
+        curve,
+        mode === "mini" ? 72 : 160,
+        0.54,
+        mode === "mini" ? 10 : 18,
+        false,
+      );
       const tubeMat = new THREE.MeshPhysicalMaterial({
         color: hex,
         emissive: emissiveHex,
-        emissiveIntensity: 0.28,
-        roughness: 0.1,
-        metalness: 0.08,
+        emissiveIntensity: 0.22,
+        roughness: 0.12,
+        metalness: 0.12,
         clearcoat: 1.0,
         clearcoatRoughness: 0.06,
         transparent: true,
-        opacity: 0.52,
-        envMapIntensity: 1.6,
+        opacity: 0.5,
+        envMapIntensity: 1.65,
         depthWrite: false,
       });
       const mesh = new THREE.Mesh(tubeGeo, tubeMat);
@@ -272,10 +273,10 @@ export function RealDna3D({
       return { tubeGeo, tubeMat };
     };
 
-    const ribA = buildRibbon(DNA_1BNA_RIBBONS.A, 0x22d3ee, 0x0e7490);
-    const ribB = buildRibbon(DNA_1BNA_RIBBONS.B, 0x818cf8, 0x3730a3);
+    const ribA = buildRibbon(DNA_1BNA_RIBBONS.A, 0x3b82f6, 0x1d4ed8);
+    const ribB = buildRibbon(DNA_1BNA_RIBBONS.B, 0xf59e0b, 0xb45309);
 
-    // 4. Cross-strand Watson-Crick hydrogen bond luminous filaments
+    // 4. Cross-strand Watson-Crick hydrogen bonds
     const hbondPts: number[] = [];
     for (const [ia, ib] of DNA_1BNA_HBONDS) {
       const a = DNA_1BNA_ATOMS[ia];
@@ -285,31 +286,36 @@ export function RealDna3D({
     const hbondGeo = new THREE.BufferGeometry();
     hbondGeo.setAttribute("position", new THREE.Float32BufferAttribute(hbondPts, 3));
     const hbondMat = new THREE.LineDashedMaterial({
-      color: 0xe0f7ff,
-      dashSize: 0.32,
+      color: 0xf1f5f9,
+      dashSize: 0.3,
       gapSize: 0.24,
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.58,
     });
     const hbondLines = new THREE.LineSegments(hbondGeo, hbondMat);
     hbondLines.computeLineDistances();
     spinGroup.add(hbondLines);
 
-    // 5. Microscopic ambient depth-of-field bokeh field
+    // 5. Ambient particles colored in CPK/base tones
     let particleGeo: THREE.BufferGeometry | null = null;
     let particleMat: THREE.PointsMaterial | null = null;
     let dotTex: THREE.CanvasTexture | null = null;
     let pointCloud: THREE.Points | null = null;
 
     if (particles && mode !== "mini") {
-      const count = mode === "splash" ? 160 : 95;
+      const count = mode === "splash" ? 140 : mode === "backdrop" ? 75 : 90;
       const posArr = new Float32Array(count * 3);
       const colArr = new Float32Array(count * 3);
-      const palette = [new THREE.Color(0x22d3ee), new THREE.Color(0x34d399), new THREE.Color(0x818cf8)];
+      const palette = [
+        new THREE.Color(0x3b82f6),
+        new THREE.Color(0x22c55e),
+        new THREE.Color(0xf59e0b),
+        new THREE.Color(0xf43f5e),
+      ];
 
       for (let i = 0; i < count; i++) {
-        posArr[i * 3] = (Math.random() - 0.5) * 58;
-        posArr[i * 3 + 1] = (Math.random() - 0.5) * 52;
+        posArr[i * 3] = (Math.random() - 0.5) * 62;
+        posArr[i * 3 + 1] = (Math.random() - 0.5) * 54;
         posArr[i * 3 + 2] = (Math.random() - 0.5) * 34 - 4;
         const c = palette[i % palette.length];
         colArr[i * 3] = c.r;
@@ -321,11 +327,11 @@ export function RealDna3D({
       particleGeo.setAttribute("color", new THREE.BufferAttribute(colArr, 3));
       dotTex = createSoftDotTexture();
       particleMat = new THREE.PointsMaterial({
-        size: 0.72,
+        size: 0.65,
         map: dotTex,
         vertexColors: true,
         transparent: true,
-        opacity: 0.55,
+        opacity: mode === "backdrop" ? 0.38 : 0.5,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       });
@@ -333,7 +339,6 @@ export function RealDna3D({
       scene.add(pointCloud);
     }
 
-    // Resize observer
     const handleResize = () => {
       const w = container.clientWidth;
       const h = container.clientHeight;
@@ -348,12 +353,9 @@ export function RealDna3D({
     const ro = new ResizeObserver(handleResize);
     ro.observe(container);
 
-    // Interactive drag + smooth inertia
     let dragging = false;
     let lastX = 0;
-    let lastY = 0;
     let velX = 0;
-    let velY = 0;
     let targetTiltX = 0.14;
     let targetTiltZ = tiltZ;
 
@@ -361,20 +363,15 @@ export function RealDna3D({
       if (!interactive) return;
       dragging = true;
       lastX = e.clientX;
-      lastY = e.clientY;
     };
     const onPointerMove = (e: PointerEvent) => {
       if (!interactive) return;
       const rect = container.getBoundingClientRect();
       if (dragging) {
         const dx = e.clientX - lastX;
-        const dy = e.clientY - lastY;
         lastX = e.clientX;
-        lastY = e.clientY;
         velX = dx * 0.008;
-        velY = dy * 0.006;
         spinGroup.rotation.y += velX;
-        targetTiltX = Math.max(-0.85, Math.min(0.85, targetTiltX + velY));
       } else {
         const nx = (e.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
         const ny = (e.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
@@ -408,11 +405,10 @@ export function RealDna3D({
 
       rootGroup.rotation.x += (targetTiltX - rootGroup.rotation.x) * 0.08;
       rootGroup.rotation.z += (targetTiltZ - rootGroup.rotation.z) * 0.08;
-      rootGroup.position.y = reduceMotion || paused ? 0 : Math.sin(elapsed * 0.85) * 0.7;
+      rootGroup.position.y = reduceMotion || paused ? 0 : Math.sin(elapsed * 0.72) * 0.65;
 
       if (pointCloud && !paused && !reduceMotion) {
-        pointCloud.rotation.y += dt * 0.035;
-        pointCloud.rotation.x = Math.sin(elapsed * 0.25) * 0.06;
+        pointCloud.rotation.y += dt * 0.028;
       }
 
       renderer.render(scene, camera);
@@ -421,7 +417,6 @@ export function RealDna3D({
       }
     };
 
-    // Always render initial frame synchronously
     renderer.render(scene, camera);
     if (!paused && !reduceMotion) {
       rafId = window.requestAnimationFrame(animate);

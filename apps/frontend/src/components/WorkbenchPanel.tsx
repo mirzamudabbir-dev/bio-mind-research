@@ -857,7 +857,7 @@ export function WorkbenchPanel(props: WorkbenchPanelProps) {
             ) : (
               <div className="mt-3 space-y-3">
                 {jobActive && (
-                  <div className="relative h-28 overflow-hidden rounded-xl border border-line bg-[#04070D]">
+                  <div className="relative h-28 overflow-hidden rounded-xl border border-line bg-[#080B10]">
                     <img
                       src="/dna-studio.jpg"
                       alt=""
