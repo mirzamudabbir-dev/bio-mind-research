@@ -1,0 +1,255 @@
+"""BioMind Modal.com deployment — scale-to-zero API + T4 GPU worker.
+
+Architecture constraints preserved:
+- NO Redis, NO Celery.
+- Uses Supabase PostgreSQL + pgvector + Auth, Cloudflare R2, Cloudflare Queues.
+- `min_containers=0` on BOTH functions -> $0/sec idle when no requests/jobs run.
+- Short `scaledown_window=30` to protect the $30/month Starter credit.
+- GPU worker NEVER polls in a 24/7 loop: FastAPI pushes the job message to
+  Cloudflare Queues (`research-jobs`) and immediately calls
+  `run_gpu_worker_drain.spawn()`, which pulls, processes, acks, and exits.
+
+Quick commands (run from repo root):
+  1. modal setup
+  2. Create Modal secret named `biomind-env` from your `.env` (never commit secrets):
+       modal secret create biomind-env \
+         DATABASE_URL=... CF_ACCOUNT_ID=... CF_QUEUE_ID=... CF_QUEUE_API_TOKEN=... \
+         R2_BUCKET_NAME=... R2_ENDPOINT_URL=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... \
+         SUPABASE_URL=... SUPABASE_PUBLISHABLE_KEY=...
+  3. One-time model download into Modal Volume (~3-4 GB, ~$0.35/month):
+       modal run deploy/modal_app.py::prepare_models
+  4. Deploy live:
+       modal deploy deploy/modal_app.py
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import modal
+
+APP_NAME = "biomind-app"
+MODEL_VOLUME_NAME = "biomind-model-cache"
+SECRET_NAME = "biomind-env"
+
+# Pinned model IDs & revisions (matches biomind/models/config.py).
+DNA_MODEL_ID = "zhihan1996/DNABERT-2-117M"
+DNA_MODEL_REVISION = "7bce263b15377fc15361f52cfab88f8b586abda0"
+LLM_MODEL_ID = "Qwen/Qwen3-0.6B"
+LLM_MODEL_REVISION = "c1899de289a04d12100db370d81485cdf75e47ca"
+EMBED_MODEL_ID = "BAAI/bge-small-en-v1.5"
+EMBED_MODEL_REVISION = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
+RERANK_MODEL_ID = "BAAI/bge-reranker-base"
+RERANK_MODEL_REVISION = "2cfc18c9415c912f9d8155881c133215df768a70"
+
+MODELS_MOUNT = "/models"
+HF_CACHE_DIR = f"{MODELS_MOUNT}/hf_cache"
+DNABERT_SNAPSHOT_DIR = f"{MODELS_MOUNT}/dnabert2-cuda"
+
+app = modal.App(APP_NAME)
+model_volume = modal.Volume.from_name(MODEL_VOLUME_NAME, create_if_missing=True)
+biomind_secret = modal.Secret.from_name(SECRET_NAME)
+
+# Light CPU image for FastAPI gateway (no PyTorch needed unless searching directly).
+api_image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .pip_install(
+        "boto3",
+        "fastapi>=0.115,<1",
+        "langchain-core>=0.3,<2",
+        "langgraph>=0.4,<2",
+        "langgraph-checkpoint-postgres>=2,<4",
+        "lxml",
+        "psycopg[binary]>=3.2,<4",
+        "pydantic>=2,<3",
+        "pymupdf>=2.3",
+        "python-multipart>=0.0.37",
+        "requests>=2.34.2",
+        "uvicorn>=0.34,<1",
+    )
+    .add_local_dir("biomind", remote_path="/root/biomind", ignore=["**/__pycache__/**"])
+    .add_local_dir("apps/api", remote_path="/root/apps/api", ignore=["**/__pycache__/**"])
+    .add_local_dir("apps/worker", remote_path="/root/apps/worker", ignore=["**/__pycache__/**"])
+    .add_local_file("apps/__init__.py", remote_path="/root/apps/__init__.py")
+)
+
+# GPU worker image with the full validated 4-model PyTorch stack.
+gpu_image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .pip_install(
+        "boto3",
+        "einops>=0.8.2",
+        "fastapi>=0.115,<1",
+        "huggingface-hub>=0.36.2",
+        "langchain-core>=0.3,<2",
+        "langgraph>=0.4,<2",
+        "langgraph-checkpoint-postgres>=2,<4",
+        "lxml",
+        "psutil>=7.2.2",
+        "psycopg[binary]>=3.2,<4",
+        "pydantic>=2,<3",
+        "pymupdf>=2.3",
+        "python-multipart>=0.0.37",
+        "requests>=2.34.2",
+        "sentence-transformers<5",
+        "torch>=2.5",
+        "transformers>=4.51,<5",
+        "uvicorn>=0.34,<1",
+    )
+    .env(
+        {
+            "HF_HOME": HF_CACHE_DIR,
+            "BIOMIND_DEVICE": "cuda",
+            "BIOMIND_LOW_RAM": "false",  # T4 has 16 GB VRAM — all 4 models fit together.
+            "BIOMIND_DNA_MODEL_PATH": DNABERT_SNAPSHOT_DIR,
+            "BIOMIND_DNA_MODEL_REVISION": DNA_MODEL_REVISION,
+            "BIOMIND_LLM_MODEL_REVISION": LLM_MODEL_REVISION,
+            "BIOMIND_EMBED_MODEL_REVISION": EMBED_MODEL_REVISION,
+            "BIOMIND_RERANK_MODEL_REVISION": RERANK_MODEL_REVISION,
+        }
+    )
+    .add_local_dir("biomind", remote_path="/root/biomind", ignore=["**/__pycache__/**"])
+    .add_local_dir("apps/api", remote_path="/root/apps/api", ignore=["**/__pycache__/**"])
+    .add_local_dir("apps/worker", remote_path="/root/apps/worker", ignore=["**/__pycache__/**"])
+    .add_local_file("apps/__init__.py", remote_path="/root/apps/__init__.py")
+)
+
+
+@app.function(
+    image=gpu_image,
+    volumes={MODELS_MOUNT: model_volume},
+    timeout=900,
+    min_containers=0,
+    scaledown_window=15,
+)
+def prepare_models() -> dict[str, str]:
+    """One-time download of the 4 pinned models into Modal Volume (CPU only, cheap)."""
+    from huggingface_hub import snapshot_download
+
+    os.environ["HF_HOME"] = HF_CACHE_DIR
+
+    snapshot_download(
+        repo_id=DNA_MODEL_ID,
+        revision=DNA_MODEL_REVISION,
+        local_dir=DNABERT_SNAPSHOT_DIR,
+    )
+    # Apply the same Triton fallback patch so DNABERT-2 uses safe PyTorch attention.
+    triton_file = Path(DNABERT_SNAPSHOT_DIR) / "flash_attn_triton.py"
+    if triton_file.is_file():
+        triton_file.write_text(
+            "# Modal CUDA/PyTorch-compatible Triton fallback\n"
+            "flash_attn_qkvpacked_func = None\n",
+            encoding="utf-8",
+        )
+
+    for repo_id, rev in (
+        (LLM_MODEL_ID, LLM_MODEL_REVISION),
+        (EMBED_MODEL_ID, EMBED_MODEL_REVISION),
+        (RERANK_MODEL_ID, RERANK_MODEL_REVISION),
+    ):
+        snapshot_download(repo_id=repo_id, revision=rev)
+
+    model_volume.commit()
+    return {
+        "status": "cached",
+        "dnabert2_dir": DNABERT_SNAPSHOT_DIR,
+        "hf_home": HF_CACHE_DIR,
+    }
+
+
+@app.function(
+    image=gpu_image,
+    gpu="T4",
+    volumes={MODELS_MOUNT: model_volume},
+    secrets=[biomind_secret],
+    timeout=600,
+    min_containers=0,       # CRITICAL: $0 idle when no jobs are running.
+    scaledown_window=30,    # Short window to protect $30/month Starter credit.
+    max_containers=2,       # Safety cap so runaway retries cannot burn credits.
+)
+def run_gpu_worker_drain(max_messages: int = 10) -> dict[str, int]:
+    """Drain queued Cloudflare Queue jobs on T4 GPU, ack in Cloudflare, and exit."""
+    import sys
+
+    if "/root" not in sys.path:
+        sys.path.insert(0, "/root")
+
+    os.environ["HF_HOME"] = HF_CACHE_DIR
+    os.environ["BIOMIND_DEVICE"] = "cuda"
+    os.environ["BIOMIND_LOW_RAM"] = "false"
+    os.environ["BIOMIND_DNA_MODEL_PATH"] = DNABERT_SNAPSHOT_DIR
+
+    from apps.worker.app.main import drain_queue_once
+
+    processed = drain_queue_once(
+        max_messages=max_messages,
+        max_empty_polls=2,
+        empty_poll_sleep_seconds=1.0,
+    )
+    return {"processed": processed}
+
+
+@app.function(
+    image=api_image,
+    secrets=[biomind_secret],
+    min_containers=0,       # CRITICAL: $0 idle when nobody hits the API.
+    scaledown_window=30,
+    max_containers=4,
+    cpu=0.5,
+    memory=512,
+)
+@modal.asgi_app()
+def api():
+    """FastAPI web endpoint on Modal CPU; spawns T4 worker whenever a job is queued."""
+    import sys
+
+    import psycopg
+
+    if "/root" not in sys.path:
+        sys.path.insert(0, "/root")
+
+    from apps.api.app.main import create_app
+    from apps.worker.app.queue_consumer import CloudflareQueueConfig, CloudflareQueuePullClient
+    from biomind.auth import SupabaseTokenVerifier
+    from biomind.persistence import R2Config, R2Storage, build_r2_client
+    from biomind.persistence.jobs import PostgresJobStore
+    from biomind.persistence.workspace import PostgresWorkspaceStore
+    from biomind.rag.retrieval import PostgresRAGStore
+
+    # Force safe Linux/CUDA settings even if .env secret includes Mac-local values.
+    os.environ["BIOMIND_CORS_ORIGINS"] = (
+        "https://biomind-lab.pages.dev,http://localhost:5173,http://127.0.0.1:5173,"
+        "https://biomind-edge-gateway.mirzamudabbir04.workers.dev"
+    )
+
+    database_url = os.environ["DATABASE_URL"].strip()
+    conn = psycopg.connect(database_url, autocommit=False)
+
+    q_client = CloudflareQueuePullClient(CloudflareQueueConfig.from_env())
+
+    def publish_and_spawn(message: dict) -> None:
+        q_client.push(message)
+        # Wake the scale-to-zero T4 worker on demand (never idle-poll a GPU).
+        run_gpu_worker_drain.spawn()
+
+    r2_storage = None
+    try:
+        r2_cfg = R2Config.from_env()
+        r2_storage = R2Storage(build_r2_client(r2_cfg), r2_cfg.bucket_name)
+    except ValueError:
+        r2_storage = None
+
+    verifier = SupabaseTokenVerifier()
+    auth_verifier = verifier if (verifier.supabase_url and verifier.publishable_key) else None
+
+    return create_app(
+        job_store=PostgresJobStore(conn),
+        workspace_store=PostgresWorkspaceStore(conn),
+        auth_verifier=auth_verifier,
+        queue_publisher=publish_and_spawn,
+        r2_storage=r2_storage,
+        rag_store=PostgresRAGStore(conn),
+        embedder=None,   # Keeps CPU API light (no PyTorch); searches run via worker or dedicated endpoint.
+        reranker=None,
+    )

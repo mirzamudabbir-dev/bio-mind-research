@@ -24,7 +24,7 @@
     }
   ],
   "vars": {
-    "FASTAPI_ORIGIN": "https://your-fastapi-host.example.com",
-    "ALLOWED_ORIGIN": "https://biomind-research.pages.dev,http://localhost:5173"
+    "FASTAPI_ORIGIN": "https://mirzamudabbir-dev--biomind-app-api.us-east.modal.run",
+    "ALLOWED_ORIGIN": "https://biomind-lab.pages.dev,http://localhost:5173"
   }
 }
