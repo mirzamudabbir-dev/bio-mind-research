@@ -54,14 +54,14 @@ BioMind is **already MVP-complete** for a live demo, major project submission, o
 | --- | --- |
 | Users can sign up, sign in, and edit their profile online | Ready (live) |
 | Users can create team projects and invite teammates by email | Ready (live) |
-| Users can upload `.pdf`/`.xml`/`.txt`/`.md` papers into their private/team Knowledge Base | Ready (verified locally; verify once on live cloud) |
-| Users can submit sequence, variant, and combined research jobs and view structured, cited reports | Ready (verified locally; verify once on live Modal T4) |
+| Users can upload `.pdf`/`.xml`/`.txt`/`.md` papers into their private/team Knowledge Base | Verified live |
+| Users can submit sequence, variant, and combined research jobs and view structured, cited reports | Verified live (Tests 1–4) |
 | Worker handles duplicate deliveries, retries, DLQ, and scales back to \$0 idle | Ready |
 | Scientific safety: explicit genome assembly, no invented annotations, uncertainty reported | Ready |
 | Public GitHub repo with CI, Dockerfiles, tests, and zero committed secrets | Ready |
 
-**One thing to do before calling MVP 100% signed off:**
-- [ ] Run **1 real DNA sequence**, **1 real variant (`rs121912651`)**, and **1 small `.txt`/`.pdf` upload** on **https://biomind-lab.pages.dev** to confirm Modal T4 spins up, completes, stores results in Supabase, and scales back to `0`.
+**MVP Live Verification:**
+- [x] Verified **DNA sequence** (Test 1), **`rsID` variant** (Test 2), **coordinate variant** (Test 3), **combined unanchored sequence + `rsID`** (Test 4), and **Knowledge Base / My Research / Projects** (Test 5) end-to-end on **https://biomind-lab.pages.dev** with Modal T4 scale-to-0.
 
 ---
 

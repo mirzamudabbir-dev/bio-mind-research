@@ -27,7 +27,7 @@ jobs:
         run: uv sync --frozen --dev
 
       - name: Run unit tests (skip slow model-weight tests)
-        run: uv run pytest -v
+        run: uv run python -m pytest -v
 
       - name: Run offline RAG evaluation fixture check
         run: uv run python scripts/evaluate_rag.py --fixture tests/fixtures/rag_eval_sample.json --k 5
