@@ -72,7 +72,10 @@ def test_invalid_dtype_override_raises() -> None:
 
 def test_local_dnabert2_snapshot_integrity() -> None:
     """Local patched DNABERT-2 snapshot must exist with Triton fallback and pinned revision."""
-    result = verify_dnabert2_mps_snapshot(Path("models/dnabert2-mps"))
+    snapshot_dir = Path("models/dnabert2-mps")
+    if not snapshot_dir.is_dir():
+        pytest.skip("Local models/dnabert2-mps snapshot is gitignored and absent in CI.")
+    result = verify_dnabert2_mps_snapshot(snapshot_dir)
 
     assert result["triton_fallback_patched"] is True
     assert result["recorded_revision"] == DNA_MODEL_REVISION

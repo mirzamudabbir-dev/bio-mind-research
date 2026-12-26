@@ -21,7 +21,7 @@ wheels/
 !.env.example
 
 # Local model weights and snapshots (never commit)
-models/
+/models/
 
 # Private genomic inputs, uploads, and generated artifacts
 data/private/
