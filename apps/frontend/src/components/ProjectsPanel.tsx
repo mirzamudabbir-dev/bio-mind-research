@@ -110,7 +110,6 @@ export function ProjectsPanel({
   return (
     <div className="bm-animate-in space-y-6">
       <section className="bm-card-glow overflow-hidden rounded-2xl">
-        <div className="bm-accent-rule w-full" aria-hidden="true" />
         <div className="p-6">
           <p className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-neural">
             Collaborative Labs

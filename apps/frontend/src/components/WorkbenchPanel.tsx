@@ -162,7 +162,6 @@ export function WorkbenchPanel(props: WorkbenchPanelProps) {
       <div className="grid gap-6 xl:grid-cols-12">
         {/* Main Input Form Column */}
         <section className="no-print bm-card-glow overflow-hidden rounded-2xl xl:col-span-8">
-          <div className="bm-accent-rule w-full" aria-hidden="true" />
           <div className="p-6 sm:p-7">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>

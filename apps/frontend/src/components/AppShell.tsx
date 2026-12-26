@@ -222,9 +222,6 @@ export function AppShell({
         />
       </div>
 
-      {/* Hairline optical silver rule at viewport crown */}
-      <div className="bm-accent-rule no-print fixed inset-x-0 top-0 z-30" aria-hidden="true" />
-
       {/* Frameless Top Edge — safe-area aware for iPhone notch / Dynamic Island */}
       <header className="no-print relative z-30 mx-auto flex w-full max-w-[1480px] items-center justify-between gap-3 px-4 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-8 sm:pt-6 lg:px-10">
         {/* Frameless BioMind brand mark using the REAL colorless DNA image (no oval pill, no RUO) */}

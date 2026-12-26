@@ -139,7 +139,6 @@ export function ReportView({ envelope }: ReportViewProps) {
     <article className="bm-animate-in space-y-5" aria-labelledby="report-heading">
       {/* Header Dossier Card */}
       <div className="bm-card-glow break-inside-avoid overflow-hidden rounded-2xl">
-        <div className="bm-accent-rule w-full" aria-hidden="true" />
         <div className="p-6 sm:p-7">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-2">
