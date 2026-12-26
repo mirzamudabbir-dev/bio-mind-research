@@ -418,27 +418,23 @@
     -webkit-backdrop-filter: blur(18px) saturate(155%);
   }
 
-  /* TRUE Clear Liquid Glass — capsules, dock, floating buttons */
+  /* Modern Liquid Glass — optically pure, razor-thin hairline, zero dated plastic glare */
   .bm-liquid-glass {
     position: relative;
     overflow: hidden;
     isolation: isolate;
     background: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.16) 0%,
-      rgba(255, 255, 255, 0.035) 48%,
-      rgba(255, 255, 255, 0.075) 100%
+      145deg,
+      rgba(255, 255, 255, 0.085) 0%,
+      rgba(255, 255, 255, 0.03) 55%,
+      rgba(255, 255, 255, 0.05) 100%
     );
-    backdrop-filter: blur(9px) saturate(215%) brightness(1.14) contrast(1.06);
-    -webkit-backdrop-filter: blur(9px) saturate(215%) brightness(1.14) contrast(1.06);
-    border: 1px solid rgba(255, 255, 255, 0.28);
+    backdrop-filter: blur(22px) saturate(185%) brightness(1.08);
+    -webkit-backdrop-filter: blur(22px) saturate(185%) brightness(1.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.68),
-      inset 0 -1px 0 0 rgba(255, 255, 255, 0.22),
-      inset 1px 0 0 0 rgba(255, 255, 255, 0.22),
-      inset -1px 0 0 0 rgba(255, 255, 255, 0.16),
-      0 20px 46px -14px rgba(0, 0, 0, 0.55),
-      0 4px 12px -2px rgba(0, 0, 0, 0.24);
+      inset 0 0.5px 0 0 rgba(255, 255, 255, 0.28),
+      0 12px 32px -12px rgba(0, 0, 0, 0.52);
   }
 
   .bm-liquid-glass::before {
@@ -449,185 +445,130 @@
     z-index: 0;
     border-radius: inherit;
     background: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.30) 0%,
-      rgba(255, 255, 255, 0.04) 36%,
-      transparent 52%,
-      rgba(255, 255, 255, 0.09) 100%
+      135deg,
+      rgba(255, 255, 255, 0.09) 0%,
+      transparent 42%
     );
   }
 
-  /* Clear Liquid Glass Popover / Window (Account menu, Cmd+K, Auth sheet) */
+  /* Modern Liquid Glass Popover / Window (Account menu, Cmd+K, Auth sheet) */
   .bm-liquid-popover {
     isolation: isolate;
-    background: linear-gradient(
-      170deg,
-      rgba(255, 255, 255, 0.15) 0%,
-      rgba(16, 20, 28, 0.28) 46%,
-      rgba(20, 24, 34, 0.36) 100%
-    );
-    backdrop-filter: blur(18px) saturate(210%) brightness(1.08) contrast(1.05);
-    -webkit-backdrop-filter: blur(18px) saturate(210%) brightness(1.08) contrast(1.05);
-    border: 1px solid rgba(255, 255, 255, 0.28);
-    box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.62),
-      inset 0 -1px 0 0 rgba(255, 255, 255, 0.18),
-      inset 1px 0 0 0 rgba(255, 255, 255, 0.20),
-      inset -1px 0 0 0 rgba(255, 255, 255, 0.14),
-      0 28px 68px -18px rgba(0, 0, 0, 0.72),
-      0 8px 20px -4px rgba(0, 0, 0, 0.36);
-  }
-
-  /* Glossy floating liquid droplet for active dock pill */
-  .bm-liquid-pill-active {
-    background: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.38) 0%,
-      rgba(255, 255, 255, 0.14) 55%,
-      rgba(255, 255, 255, 0.22) 100%
-    );
-    color: #FFFFFF;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.78),
-      inset 0 -1px 0 rgba(255, 255, 255, 0.22),
-      0 4px 16px -4px rgba(0, 0, 0, 0.45);
-  }
-
-  /* Elevated content cards — subtle liquid glass clarity while keeping prose super crisp */
-  .bm-card {
-    background: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.065) 0%,
-      var(--bm-surface) 100%
-    );
+    background: rgba(14, 16, 22, 0.58);
+    backdrop-filter: blur(28px) saturate(180%) brightness(1.06);
+    -webkit-backdrop-filter: blur(28px) saturate(180%) brightness(1.06);
     border: 1px solid rgba(255, 255, 255, 0.14);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.20),
-      inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+      inset 0 0.5px 0 0 rgba(255, 255, 255, 0.24),
+      0 24px 60px -16px rgba(0, 0, 0, 0.72),
+      0 4px 16px -4px rgba(0, 0, 0, 0.35);
+  }
+
+  /* Crisp modern active dock pill — flat translucent elevation, zero gloss stripe */
+  .bm-liquid-pill-active {
+    background-color: rgba(255, 255, 255, 0.16);
+    color: #FFFFFF;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow:
+      inset 0 0.5px 0 rgba(255, 255, 255, 0.30),
+      0 1px 6px rgba(0, 0, 0, 0.22);
+  }
+
+  /* Elevated content cards — subtle optical glass clarity while keeping prose super crisp */
+  .bm-card {
+    background: rgba(14, 16, 21, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    box-shadow:
+      inset 0 0.5px 0 rgba(255, 255, 255, 0.12),
       var(--bm-shadow-card);
-    backdrop-filter: blur(15px) saturate(145%);
-    -webkit-backdrop-filter: blur(15px) saturate(145%);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
   }
 
   .bm-card-glow {
-    background: linear-gradient(
-      175deg,
-      rgba(255, 255, 255, 0.085) 0%,
-      var(--bm-surface) 72%,
-      rgba(255, 255, 255, 0.03) 100%
-    );
-    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(14, 16, 21, 0.76);
+    border: 1px solid rgba(255, 255, 255, 0.13);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.28),
-      inset 0 -1px 0 rgba(255, 255, 255, 0.07),
+      inset 0 0.5px 0 rgba(255, 255, 255, 0.16),
       var(--bm-shadow-elevated);
-    backdrop-filter: blur(18px) saturate(155%);
-    -webkit-backdrop-filter: blur(18px) saturate(155%);
+    backdrop-filter: blur(22px) saturate(150%);
+    -webkit-backdrop-filter: blur(22px) saturate(150%);
   }
 }
 
 /* Light-mode optical glass calibration */
 :root:has(> head > meta[name="color-scheme"][content="light"]) .bm-liquid-glass {
   background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.56) 0%,
-    rgba(255, 255, 255, 0.20) 48%,
-    rgba(255, 255, 255, 0.34) 100%
+    145deg,
+    rgba(255, 255, 255, 0.62) 0%,
+    rgba(255, 255, 255, 0.38) 100%
   );
-  backdrop-filter: blur(9px) saturate(195%) brightness(1.06) contrast(1.04);
-  -webkit-backdrop-filter: blur(9px) saturate(195%) brightness(1.06) contrast(1.04);
-  border: 1px solid rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(22px) saturate(175%) brightness(1.03);
+  -webkit-backdrop-filter: blur(22px) saturate(175%) brightness(1.03);
+  border: 1px solid rgba(14, 17, 22, 0.10);
   box-shadow:
-    inset 0 1.5px 0 0 rgba(255, 255, 255, 0.96),
-    inset 0 -1px 0 0 rgba(14, 17, 22, 0.09),
-    inset 1px 0 0 0 rgba(255, 255, 255, 0.65),
-    inset -1px 0 0 0 rgba(255, 255, 255, 0.50),
-    0 18px 42px -12px rgba(14, 17, 22, 0.20),
-    0 4px 12px -2px rgba(14, 17, 22, 0.08);
+    inset 0 0.5px 0 0 rgba(255, 255, 255, 0.85),
+    0 12px 30px -12px rgba(14, 17, 22, 0.16);
 }
 
 :root:has(> head > meta[name="color-scheme"][content="light"]) .bm-liquid-glass::before {
   background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.60) 0%,
-    rgba(255, 255, 255, 0.12) 38%,
-    transparent 54%,
-    rgba(255, 255, 255, 0.18) 100%
+    135deg,
+    rgba(255, 255, 255, 0.35) 0%,
+    transparent 45%
   );
 }
 
 :root:has(> head > meta[name="color-scheme"][content="light"]) .bm-liquid-popover {
-  background: linear-gradient(
-    170deg,
-    rgba(255, 255, 255, 0.72) 0%,
-    rgba(255, 255, 255, 0.48) 52%,
-    rgba(255, 255, 255, 0.58) 100%
-  );
-  backdrop-filter: blur(18px) saturate(195%) brightness(1.04);
-  -webkit-backdrop-filter: blur(18px) saturate(195%) brightness(1.04);
-  border: 1px solid rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(28px) saturate(175%);
+  -webkit-backdrop-filter: blur(28px) saturate(175%);
+  border: 1px solid rgba(14, 17, 22, 0.10);
   box-shadow:
-    inset 0 1.5px 0 0 rgba(255, 255, 255, 1),
-    inset 0 -1px 0 0 rgba(14, 17, 22, 0.08),
-    0 26px 64px -18px rgba(14, 17, 22, 0.22),
-    0 6px 18px -4px rgba(14, 17, 22, 0.09);
+    inset 0 0.5px 0 0 rgba(255, 255, 255, 0.9),
+    0 24px 60px -16px rgba(14, 17, 22, 0.18);
 }
 
 :root:has(> head > meta[name="color-scheme"][content="light"]) .bm-liquid-pill-active {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.94) 0%,
-    rgba(255, 255, 255, 0.58) 100%
-  );
+  background-color: rgba(14, 17, 22, 0.085);
   color: #0E1116;
-  text-shadow: none;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 3px 10px -2px rgba(14, 17, 22, 0.16);
+  border: 1px solid rgba(14, 17, 22, 0.08);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.7);
 }
 
 :root:has(> head > meta[name="color-scheme"][content="light"]) .bm-card,
 :root:has(> head > meta[name="color-scheme"][content="light"]) .bm-card-glow {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.78) 0%,
-    rgba(255, 255, 255, 0.58) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.74);
+  border: 1px solid rgba(14, 17, 22, 0.09);
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.95),
-    inset 0 -1px 0 rgba(14, 17, 22, 0.06),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.9),
     var(--bm-shadow-card);
 }
 
 @media (prefers-color-scheme: light) {
   :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bm-liquid-glass {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.20) 48%, rgba(255, 255, 255, 0.34) 100%);
-    backdrop-filter: blur(9px) saturate(195%) brightness(1.06) contrast(1.04);
-    -webkit-backdrop-filter: blur(9px) saturate(195%) brightness(1.06) contrast(1.04);
-    border: 1px solid rgba(255, 255, 255, 0.84);
-    box-shadow:
-      inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
-      inset 0 -1px 0 rgba(14, 17, 22, 0.09),
-      0 18px 42px -12px rgba(14, 17, 22, 0.20),
-      0 4px 12px -2px rgba(14, 17, 22, 0.08);
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.38) 100%);
+    backdrop-filter: blur(22px) saturate(175%) brightness(1.03);
+    -webkit-backdrop-filter: blur(22px) saturate(175%) brightness(1.03);
+    border: 1px solid rgba(14, 17, 22, 0.10);
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.85), 0 12px 30px -12px rgba(14, 17, 22, 0.16);
   }
   :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bm-liquid-popover {
-    background: linear-gradient(170deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.48) 52%, rgba(255, 255, 255, 0.58) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.88);
-    box-shadow: inset 0 1.5px 0 #FFFFFF, 0 26px 64px -18px rgba(14, 17, 22, 0.22);
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(14, 17, 22, 0.10);
+    box-shadow: inset 0 0.5px 0 #FFFFFF, 0 24px 60px -16px rgba(14, 17, 22, 0.18);
   }
   :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bm-liquid-pill-active {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.58) 100%);
+    background-color: rgba(14, 17, 22, 0.085);
     color: #0E1116;
-    text-shadow: none;
+    border: 1px solid rgba(14, 17, 22, 0.08);
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.7);
   }
   :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bm-card,
   :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bm-card-glow {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.58) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.85);
-    box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.95), var(--bm-shadow-card);
+    background: rgba(255, 255, 255, 0.74);
+    border: 1px solid rgba(14, 17, 22, 0.09);
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.9), var(--bm-shadow-card);
   }
 }
 

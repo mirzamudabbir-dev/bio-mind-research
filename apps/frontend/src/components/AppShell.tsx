@@ -243,14 +243,16 @@ export function AppShell({
             type="button"
             onClick={onOpenPalette}
             title="Search & jump (Ctrl/Cmd + K)"
-            className="bm-liquid-glass inline-flex cursor-pointer items-center gap-2 rounded-full px-3.5 py-2 text-xs font-medium text-ink transition hover:scale-[1.02]"
+            className="bm-liquid-glass inline-flex h-9 cursor-pointer items-center gap-2.5 rounded-full px-3.5 text-[0.8125rem] font-medium text-ink/90 transition hover:text-ink"
           >
-            <svg className="size-3.5 text-ink" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <svg className="relative z-10 size-3.5 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
               <circle cx="11" cy="11" r="7" />
               <path strokeLinecap="round" d="m20 20-3.5-3.5" />
             </svg>
-            <span className="hidden sm:inline">Search</span>
-            <kbd className="hidden font-mono text-[0.62rem] opacity-70 sm:inline">⌘K</kbd>
+            <span className="relative z-10 hidden sm:inline">Search</span>
+            <kbd className="relative z-10 hidden rounded-md border border-line bg-surface-muted/60 px-1.5 py-0.5 font-mono text-[0.62rem] font-normal leading-none text-ink-muted sm:inline">
+              ⌘K
+            </kbd>
           </button>
 
           {(profile || userEmail) && (
@@ -264,9 +266,9 @@ export function AppShell({
               }}
               aria-expanded={accountOpen}
               aria-label="Account and settings menu"
-              className="bm-liquid-glass flex size-9 cursor-pointer items-center justify-center rounded-full font-mono text-[0.72rem] font-bold text-ink transition hover:scale-[1.03]"
+              className="bm-liquid-glass flex size-9 cursor-pointer items-center justify-center rounded-full text-xs font-semibold tracking-wide text-ink transition hover:brightness-110"
             >
-              {initials || "BM"}
+              <span className="relative z-10">{initials || "BM"}</span>
             </button>
           )}
 
@@ -393,24 +395,27 @@ export function AppShell({
       <main className="mx-auto w-full max-w-[1480px] px-5 pb-32 pt-8 sm:px-8 lg:px-10">
         {children}
 
-        <footer className="no-print mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-line-subtle pt-5 font-mono text-[0.64rem] uppercase tracking-[0.11em] text-ink-muted">
-          <span>Research Use Only — not a clinical diagnostic tool</span>
-          <span>
-            Press{" "}
-            <kbd className="rounded border border-line bg-surface-muted px-1.5 py-0.5 text-ink-secondary">
+        <footer className="no-print mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-line-subtle pt-5 text-xs text-ink-muted">
+          <span>Research Use Only — not a clinical diagnostic tool.</span>
+          <button
+            type="button"
+            onClick={onOpenPalette}
+            className="inline-flex cursor-pointer items-center gap-1.5 text-ink-muted transition hover:text-ink"
+          >
+            <span>Quick jump</span>
+            <kbd className="rounded border border-line bg-surface-subtle px-1.5 py-0.5 font-mono text-[0.65rem] text-ink-secondary">
               ⌘K
-            </kbd>{" "}
-            to search or jump anywhere
-          </span>
+            </kbd>
+          </button>
         </footer>
       </main>
 
-      {/* Clear Apple-style Liquid Glass Floating Bottom Dock */}
+      {/* Modern Minimal Liquid Glass Floating Bottom Dock */}
       <nav
         aria-label="Primary workspace dock"
         className="no-print pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center px-3"
       >
-        <div className="bm-liquid-glass pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full p-1.5">
+        <div className="bm-liquid-glass pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto rounded-2xl p-1.5 sm:rounded-full">
           {DOCK_ITEMS.map((item) => {
             const active = page === item.id || (page === "report" && reportReturnPage === item.id);
             const badge = badgeFor(item.id);
@@ -420,16 +425,16 @@ export function AppShell({
                 type="button"
                 onClick={() => onNavigate(item.id)}
                 aria-current={active ? "page" : undefined}
-                className={`relative z-10 flex shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-xs font-medium transition duration-200 ${
+                className={`relative z-10 flex shrink-0 cursor-pointer items-center gap-2 rounded-xl px-3.5 py-2 text-[0.8125rem] font-medium tracking-[-0.01em] transition duration-150 sm:rounded-full ${
                   active
-                    ? "bm-liquid-pill-active font-semibold"
-                    : "text-ink/85 hover:bg-white/10 hover:text-ink"
+                    ? "bm-liquid-pill-active"
+                    : "text-ink-secondary hover:bg-white/[0.06] hover:text-ink"
                 }`}
               >
-                {item.icon("size-4")}
+                {item.icon(`size-[1.05rem] ${active ? "opacity-100" : "opacity-70"}`)}
                 <span className={active ? "inline" : "hidden sm:inline"}>{item.label}</span>
                 {badge !== null && !active && (
-                  <span className="bm-tabular hidden rounded-full bg-white/12 px-1.5 py-0.5 font-mono text-[0.62rem] text-ink/80 md:inline">
+                  <span className="bm-tabular hidden font-mono text-[0.65rem] opacity-50 md:inline">
                     {badge}
                   </span>
                 )}
@@ -442,10 +447,10 @@ export function AppShell({
               type="button"
               onClick={() => onNavigate("report")}
               aria-current={page === "report" ? "page" : undefined}
-              className={`relative z-10 flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium transition duration-200 ${
+              className={`relative z-10 flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-[0.8125rem] font-medium transition duration-150 sm:rounded-full ${
                 page === "report"
-                  ? "bm-liquid-pill-active font-semibold"
-                  : "text-ink/85 hover:bg-white/10 hover:text-ink"
+                  ? "bm-liquid-pill-active"
+                  : "text-ink-secondary hover:bg-white/[0.06] hover:text-ink"
               }`}
             >
               <span className="size-1.5 rounded-full bg-bio" aria-hidden="true" />

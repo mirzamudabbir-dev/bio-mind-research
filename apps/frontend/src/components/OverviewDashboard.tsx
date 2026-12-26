@@ -187,21 +187,18 @@ export function OverviewDashboard({
                 tag: "Mode 01",
                 title: "DNA Sequence",
                 desc: "Paste raw nucleotide letters or upload a FASTA file for DNABERT-2 analysis and literature grounding.",
-                badgeClass: "border-bio-border bg-bio-soft text-bio-ink",
               },
               {
                 id: "variant" as InputMode,
                 tag: "Mode 02",
                 title: "Genetic Variant",
                 desc: "Inspect rsID, HGVS notation, or genomic coordinates with explicit GRCh37 / GRCh38 validation.",
-                badgeClass: "border-brand-soft-border bg-brand-soft text-brand-ink",
               },
               {
                 id: "combined" as InputMode,
                 tag: "Mode 03",
                 title: "Combined Analysis",
                 desc: "Evaluate a DNA snippet alongside a specific genetic change in a single unified dossier.",
-                badgeClass: "border-neural-border bg-neural-soft text-neural",
               },
             ]
           ).map((card) => (
@@ -209,18 +206,16 @@ export function OverviewDashboard({
               key={card.id}
               type="button"
               onClick={() => onStartMode(card.id)}
-              className="bm-card group flex cursor-pointer flex-col items-start rounded-2xl p-5 text-left transition hover:-translate-y-0.5 hover:border-brand-soft-border"
+              className="bm-card group flex cursor-pointer flex-col items-start rounded-2xl p-5 text-left transition duration-200 hover:-translate-y-0.5 hover:border-bio-border"
             >
-              <span
-                className={`rounded-md border px-2 py-0.5 font-mono text-[0.64rem] font-semibold uppercase tracking-[0.1em] ${card.badgeClass}`}
-              >
+              <span className="rounded-md border border-line bg-surface-muted px-2 py-0.5 font-mono text-[0.64rem] font-semibold uppercase tracking-[0.1em] text-ink-secondary transition duration-200 group-hover:border-bio-border group-hover:bg-bio-soft group-hover:text-bio-ink">
                 {card.tag}
               </span>
-              <h3 className="bm-display mt-3 text-lg font-semibold text-ink group-hover:text-brand-ink">
+              <h3 className="bm-display mt-3 text-lg font-semibold text-ink transition duration-200 group-hover:text-bio-ink">
                 {card.title}
               </h3>
               <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">{card.desc}</p>
-              <span className="mt-4 inline-flex items-center gap-1.5 font-mono text-xs font-medium text-brand-ink">
+              <span className="mt-4 inline-flex items-center gap-1.5 font-mono text-xs font-medium text-ink-muted transition duration-200 group-hover:text-bio-ink">
                 Open mode <span aria-hidden="true" className="transition group-hover:translate-x-1">→</span>
               </span>
             </button>
