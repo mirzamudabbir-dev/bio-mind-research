@@ -140,7 +140,7 @@ export function DnaSplash({ onComplete }: DnaSplashProps) {
               />
             </div>
             <p className="mt-2 font-mono text-[0.62rem] uppercase tracking-[0.16em] text-white/45">
-              Darkfield Optical Research Platform
+              Genomic Research Intelligence
             </p>
           </div>
         </div>
