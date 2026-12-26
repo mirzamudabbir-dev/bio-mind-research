@@ -1,128 +1,125 @@
 @import "tailwindcss";
 
 /*
- * BioMind Design System v3 — Real CPK Molecular Palette
- * Grounded in authentic structural biology CPK / A-T-C-G colors:
- *   C (Cytosine) / N (Nitrogen) : Sapphire Blue   (#3B82F6 / #1D4ED8)
- *   A (Adenine)                 : Bio Emerald     (#22C55E / #047857)
- *   G (Guanine) / P (Phosphorus): Amber Gold      (#F59E0B / #B45309)
- *   T (Thymine) / O (Oxygen)    : Crimson Ruby    (#F43F5E / #BE123C)
- *   C (Carbon)                  : Graphite Pearl  (#94A3B8 / #475569)
+ * BioMind Design System v4 — Darkfield Quartz & Silver
+ * Inspired by real DNA in reality: colorless, pearlescent, translucent under visible light.
+ * Achromatic optical luxury (obsidian darkfield + frosted quartz-white + brushed silver),
+ * with ultra-restrained muted status tokens only where semantic meaning requires them.
  */
 
 :root {
   color-scheme: light dark;
 
-  /* Raw palette pairs — Light (Brightfield Microscopy) / Dark (Obsidian Chamber) */
-  --bm-canvas-light: #F3F4F7;
-  --bm-canvas-dark: #080B10;
+  /* Raw palette pairs — Light (Brightfield Glass) / Dark (Obsidian Darkfield) */
+  --bm-canvas-light: #F5F6F8;
+  --bm-canvas-dark: #07080B;
 
   --bm-surface-light: rgba(255, 255, 255, 0.86);
-  --bm-surface-dark: rgba(13, 18, 26, 0.78);
+  --bm-surface-dark: rgba(14, 16, 21, 0.78);
 
-  --bm-surface-subtle-light: rgba(247, 248, 250, 0.88);
-  --bm-surface-subtle-dark: rgba(19, 25, 36, 0.76);
+  --bm-surface-subtle-light: rgba(246, 247, 249, 0.88);
+  --bm-surface-subtle-dark: rgba(21, 24, 31, 0.76);
 
-  --bm-surface-muted-light: rgba(232, 235, 241, 0.9);
-  --bm-surface-muted-dark: rgba(26, 34, 48, 0.82);
+  --bm-surface-muted-light: rgba(232, 235, 240, 0.9);
+  --bm-surface-muted-dark: rgba(31, 35, 44, 0.82);
 
-  --bm-glass-light: rgba(255, 255, 255, 0.80);
-  --bm-glass-dark: rgba(11, 15, 22, 0.74);
+  --bm-glass-light: rgba(255, 255, 255, 0.78);
+  --bm-glass-dark: rgba(12, 14, 19, 0.72);
 
   /* Ink / text */
-  --bm-ink-light: #0F141D;
-  --bm-ink-dark: #F1F5F9;
+  --bm-ink-light: #0E1116;
+  --bm-ink-dark: #F4F5F7;
 
-  --bm-ink-2-light: #334155;
-  --bm-ink-2-dark: #C2CDD9;
+  --bm-ink-2-light: #353B45;
+  --bm-ink-2-dark: #C6CCD4;
 
-  --bm-ink-muted-light: #526072;
-  --bm-ink-muted-dark: #8B9BB0;
+  --bm-ink-muted-light: #59616E;
+  --bm-ink-muted-dark: #8D95A2;
 
   /* Hairlines & input boundaries */
-  --bm-line-light: rgba(15, 23, 42, 0.12);
-  --bm-line-dark: rgba(203, 213, 225, 0.14);
+  --bm-line-light: rgba(14, 17, 22, 0.12);
+  --bm-line-dark: rgba(244, 245, 247, 0.13);
 
-  --bm-line-subtle-light: rgba(15, 23, 42, 0.075);
-  --bm-line-subtle-dark: rgba(203, 213, 225, 0.085);
+  --bm-line-subtle-light: rgba(14, 17, 22, 0.075);
+  --bm-line-subtle-dark: rgba(244, 245, 247, 0.08);
 
-  --bm-line-input-light: #7D8B9E;
-  --bm-line-input-dark: rgba(148, 163, 184, 0.36);
+  --bm-line-input-light: #7E8694;
+  --bm-line-input-dark: rgba(244, 245, 247, 0.28);
 
-  --bm-line-input-hover-light: #1D4ED8;
-  --bm-line-input-hover-dark: rgba(96, 165, 250, 0.7);
+  --bm-line-input-hover-light: #181C24;
+  --bm-line-input-hover-dark: rgba(244, 245, 247, 0.62);
 
-  /* Brand Primary — CPK Nitrogen / Cytosine Sapphire Blue */
-  --bm-brand-light: #1D4ED8;
-  --bm-brand-dark: #4F8DF9;
+  /* Primary Brand — Pure Optical Quartz (Dark) / Obsidian Ink (Light) */
+  --bm-brand-light: #11151D;
+  --bm-brand-dark: #F2F4F7;
 
-  --bm-brand-hover-light: #1E40AF;
-  --bm-brand-hover-dark: #74A6FB;
+  --bm-brand-hover-light: #242A35;
+  --bm-brand-hover-dark: #FFFFFF;
 
   --bm-brand-ink-on-light: #FFFFFF;
-  --bm-brand-ink-on-dark: #050F21;
+  --bm-brand-ink-on-dark: #0A0C10;
 
-  --bm-brand-soft-light: rgba(29, 78, 216, 0.09);
-  --bm-brand-soft-dark: rgba(79, 141, 249, 0.14);
+  --bm-brand-soft-light: rgba(17, 21, 29, 0.065);
+  --bm-brand-soft-dark: rgba(244, 245, 247, 0.10);
 
-  --bm-brand-soft-border-light: rgba(29, 78, 216, 0.28);
-  --bm-brand-soft-border-dark: rgba(96, 165, 250, 0.36);
+  --bm-brand-soft-border-light: rgba(17, 21, 29, 0.22);
+  --bm-brand-soft-border-dark: rgba(244, 245, 247, 0.26);
 
-  --bm-brand-text-light: #1E40AF;
-  --bm-brand-text-dark: #8BB8FF;
+  --bm-brand-text-light: #11151D;
+  --bm-brand-text-dark: #F4F5F7;
 
-  /* Bio / Verified — Adenine Emerald Green */
-  --bm-bio-light: #047857;
-  --bm-bio-dark: #22C55E;
+  /* Bio / Verified — Subtle Mineral Sage (low-saturation, scientific calm) */
+  --bm-bio-light: #2D6A4F;
+  --bm-bio-dark: #86C5A2;
 
-  --bm-bio-soft-light: rgba(4, 120, 87, 0.09);
-  --bm-bio-soft-dark: rgba(34, 197, 94, 0.13);
+  --bm-bio-soft-light: rgba(45, 106, 79, 0.08);
+  --bm-bio-soft-dark: rgba(134, 197, 162, 0.12);
 
-  --bm-bio-border-light: rgba(4, 120, 87, 0.28);
-  --bm-bio-border-dark: rgba(34, 197, 94, 0.35);
+  --bm-bio-border-light: rgba(45, 106, 79, 0.25);
+  --bm-bio-border-dark: rgba(134, 197, 162, 0.30);
 
-  --bm-bio-text-light: #065F46;
-  --bm-bio-text-dark: #6EE7A8;
+  --bm-bio-text-light: #1F513B;
+  --bm-bio-text-dark: #A8D8BD;
 
-  /* Phosphorus / Guanine — Warm Amber Gold */
-  --bm-neural-light: #B45309;
-  --bm-neural-dark: #F59E0B;
+  /* Secondary Neutral Accent — Brushed Silver / Titanium */
+  --bm-neural-light: #4B5563;
+  --bm-neural-dark: #B5BDC9;
 
-  --bm-neural-soft-light: rgba(180, 83, 9, 0.09);
-  --bm-neural-soft-dark: rgba(245, 158, 11, 0.13);
+  --bm-neural-soft-light: rgba(75, 85, 99, 0.08);
+  --bm-neural-soft-dark: rgba(181, 189, 201, 0.12);
 
-  --bm-neural-border-light: rgba(180, 83, 9, 0.28);
-  --bm-neural-border-dark: rgba(245, 158, 11, 0.35);
+  --bm-neural-border-light: rgba(75, 85, 99, 0.24);
+  --bm-neural-border-dark: rgba(181, 189, 201, 0.28);
 
-  /* Warning — Amber Gold (matches CPK Phosphorus) */
-  --bm-warn-light: #92400E;
-  --bm-warn-dark: #FBBF24;
+  /* Warning — Muted Warm Sand */
+  --bm-warn-light: #8A5A12;
+  --bm-warn-dark: #E2BE78;
 
-  --bm-warn-soft-light: rgba(217, 119, 6, 0.1);
-  --bm-warn-soft-dark: rgba(245, 158, 11, 0.13);
+  --bm-warn-soft-light: rgba(138, 90, 18, 0.09);
+  --bm-warn-soft-dark: rgba(226, 190, 120, 0.12);
 
-  --bm-warn-border-light: rgba(217, 119, 6, 0.32);
-  --bm-warn-border-dark: rgba(251, 191, 36, 0.35);
+  --bm-warn-border-light: rgba(138, 90, 18, 0.28);
+  --bm-warn-border-dark: rgba(226, 190, 120, 0.32);
 
-  /* Danger / Oxygen / Thymine — Ruby Crimson */
-  --bm-danger-light: #BE123C;
-  --bm-danger-dark: #F43F5E;
+  /* Danger — Muted Oxide Rose */
+  --bm-danger-light: #9A2A3B;
+  --bm-danger-dark: #E59AA5;
 
-  --bm-danger-soft-light: rgba(190, 18, 60, 0.09);
-  --bm-danger-soft-dark: rgba(244, 63, 94, 0.14);
+  --bm-danger-soft-light: rgba(154, 42, 59, 0.08);
+  --bm-danger-soft-dark: rgba(229, 154, 165, 0.13);
 
-  --bm-danger-border-light: rgba(190, 18, 60, 0.3);
-  --bm-danger-border-dark: rgba(244, 63, 94, 0.38);
+  --bm-danger-border-light: rgba(154, 42, 59, 0.26);
+  --bm-danger-border-dark: rgba(229, 154, 165, 0.34);
 
-  /* Authentic DNA Base-Pair Colors (A/T/C/G) */
-  --bm-nt-a-light: #15803D;
-  --bm-nt-a-dark: #4ADE80;
-  --bm-nt-t-light: #BE123C;
-  --bm-nt-t-dark: #FB7185;
-  --bm-nt-c-light: #1D4ED8;
-  --bm-nt-c-dark: #60A5FA;
-  --bm-nt-g-light: #B45309;
-  --bm-nt-g-dark: #FBBF24;
+  /* Subtle monochrome-harmonized nucleotide notation (for sequence telemetry readability only) */
+  --bm-nt-a-light: #2D6A4F;
+  --bm-nt-a-dark: #9DD1B5;
+  --bm-nt-t-light: #9A2A3B;
+  --bm-nt-t-dark: #E59AA5;
+  --bm-nt-c-light: #3B5570;
+  --bm-nt-c-dark: #9EB9D4;
+  --bm-nt-g-light: #8A5A12;
+  --bm-nt-g-dark: #DFBF84;
 
   /* Resolved semantic defaults (dark fallback) */
   --bm-canvas: var(--bm-canvas-dark);
@@ -161,15 +158,14 @@
   --bm-nt-c: var(--bm-nt-c-dark);
   --bm-nt-g: var(--bm-nt-g-dark);
 
-  --bm-ambient-img-opacity: 0.42;
-  --bm-ambient-3d-opacity: 0.56;
-  --bm-ambient-scrim: radial-gradient(ellipse 75% 70% at 50% 45%, rgba(8, 11, 16, 0.34) 0%, rgba(8, 11, 16, 0.72) 70%, rgba(8, 11, 16, 0.90) 100%);
-  --bm-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 14px 36px -14px rgba(0, 0, 0, 0.65);
-  --bm-shadow-elevated: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 26px 64px -20px rgba(0, 0, 0, 0.78);
-  --bm-shadow-btn: 0 0 0 1px rgba(96, 165, 250, 0.28), 0 6px 20px -6px rgba(59, 130, 246, 0.52);
-  --bm-scrollbar-thumb: #475569;
-  --bm-scrollbar-track: #0D121A;
-  --bm-selection-bg: rgba(79, 141, 249, 0.3);
+  --bm-ambient-img-opacity: 0.56;
+  --bm-ambient-scrim: radial-gradient(ellipse 78% 74% at 50% 45%, rgba(7, 8, 11, 0.24) 0%, rgba(7, 8, 11, 0.62) 72%, rgba(7, 8, 11, 0.88) 100%);
+  --bm-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 16px 40px -16px rgba(0, 0, 0, 0.72);
+  --bm-shadow-elevated: 0 1px 0 rgba(255, 255, 255, 0.09) inset, 0 28px 70px -22px rgba(0, 0, 0, 0.85);
+  --bm-shadow-btn: 0 0 0 1px rgba(255, 255, 255, 0.2), 0 6px 22px -6px rgba(255, 255, 255, 0.22);
+  --bm-scrollbar-thumb: #4A515E;
+  --bm-scrollbar-track: #0D0F14;
+  --bm-selection-bg: rgba(244, 245, 247, 0.24);
   --bm-selection-ink: #FFFFFF;
 }
 
@@ -210,16 +206,15 @@
     --bm-nt-t: var(--bm-nt-t-light);
     --bm-nt-c: var(--bm-nt-c-light);
     --bm-nt-g: var(--bm-nt-g-light);
-    --bm-ambient-img-opacity: 0.14;
-    --bm-ambient-3d-opacity: 0.28;
-    --bm-ambient-scrim: radial-gradient(ellipse 75% 70% at 50% 45%, rgba(243, 244, 247, 0.52) 0%, rgba(243, 244, 247, 0.84) 70%, rgba(243, 244, 247, 0.96) 100%);
-    --bm-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px -12px rgba(15, 23, 42, 0.10);
-    --bm-shadow-elevated: 0 4px 12px rgba(15, 23, 42, 0.06), 0 24px 52px -18px rgba(15, 23, 42, 0.16);
-    --bm-shadow-btn: 0 1px 2px rgba(29, 78, 216, 0.28), 0 6px 18px -6px rgba(29, 78, 216, 0.4);
-    --bm-scrollbar-thumb: #94A3B8;
-    --bm-scrollbar-track: #E8EBF1;
-    --bm-selection-bg: #DBEAFE;
-    --bm-selection-ink: #1E3A8A;
+    --bm-ambient-img-opacity: 0.16;
+    --bm-ambient-scrim: radial-gradient(ellipse 78% 74% at 50% 45%, rgba(245, 246, 248, 0.56) 0%, rgba(245, 246, 248, 0.86) 72%, rgba(245, 246, 248, 0.96) 100%);
+    --bm-shadow-card: 0 1px 2px rgba(14, 17, 22, 0.04), 0 10px 30px -12px rgba(14, 17, 22, 0.10);
+    --bm-shadow-elevated: 0 4px 12px rgba(14, 17, 22, 0.06), 0 24px 52px -18px rgba(14, 17, 22, 0.16);
+    --bm-shadow-btn: 0 1px 2px rgba(14, 17, 22, 0.25), 0 6px 18px -6px rgba(14, 17, 22, 0.3);
+    --bm-scrollbar-thumb: #9CA3AF;
+    --bm-scrollbar-track: #E8EBF0;
+    --bm-selection-bg: #DCE1E9;
+    --bm-selection-ink: #0E1116;
   }
 }
 
@@ -261,32 +256,30 @@
     --bm-nt-t: light-dark(var(--bm-nt-t-light), var(--bm-nt-t-dark));
     --bm-nt-c: light-dark(var(--bm-nt-c-light), var(--bm-nt-c-dark));
     --bm-nt-g: light-dark(var(--bm-nt-g-light), var(--bm-nt-g-dark));
-    --bm-scrollbar-thumb: light-dark(#94A3B8, #475569);
-    --bm-scrollbar-track: light-dark(#E8EBF1, #0D121A);
-    --bm-selection-bg: light-dark(#DBEAFE, rgba(79, 141, 249, 0.3));
-    --bm-selection-ink: light-dark(#1E3A8A, #FFFFFF);
+    --bm-scrollbar-thumb: light-dark(#9CA3AF, #4A515E);
+    --bm-scrollbar-track: light-dark(#E8EBF0, #0D0F14);
+    --bm-selection-bg: light-dark(#DCE1E9, rgba(244, 245, 247, 0.24));
+    --bm-selection-ink: light-dark(#0E1116, #FFFFFF);
   }
 }
 
 /* Explicit meta-driven theme overrides */
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
   color-scheme: dark;
-  --bm-ambient-img-opacity: 0.42;
-  --bm-ambient-3d-opacity: 0.56;
-  --bm-ambient-scrim: radial-gradient(ellipse 75% 70% at 50% 45%, rgba(8, 11, 16, 0.34) 0%, rgba(8, 11, 16, 0.72) 70%, rgba(8, 11, 16, 0.90) 100%);
-  --bm-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 14px 36px -14px rgba(0, 0, 0, 0.65);
-  --bm-shadow-elevated: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 26px 64px -20px rgba(0, 0, 0, 0.78);
-  --bm-shadow-btn: 0 0 0 1px rgba(96, 165, 250, 0.28), 0 6px 20px -6px rgba(59, 130, 246, 0.52);
+  --bm-ambient-img-opacity: 0.56;
+  --bm-ambient-scrim: radial-gradient(ellipse 78% 74% at 50% 45%, rgba(7, 8, 11, 0.24) 0%, rgba(7, 8, 11, 0.62) 72%, rgba(7, 8, 11, 0.88) 100%);
+  --bm-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 16px 40px -16px rgba(0, 0, 0, 0.72);
+  --bm-shadow-elevated: 0 1px 0 rgba(255, 255, 255, 0.09) inset, 0 28px 70px -22px rgba(0, 0, 0, 0.85);
+  --bm-shadow-btn: 0 0 0 1px rgba(255, 255, 255, 0.2), 0 6px 22px -6px rgba(255, 255, 255, 0.22);
 }
 
 :root:has(> head > meta[name="color-scheme"][content="light"]) {
   color-scheme: light;
-  --bm-ambient-img-opacity: 0.14;
-  --bm-ambient-3d-opacity: 0.28;
-  --bm-ambient-scrim: radial-gradient(ellipse 75% 70% at 50% 45%, rgba(243, 244, 247, 0.52) 0%, rgba(243, 244, 247, 0.84) 70%, rgba(243, 244, 247, 0.96) 100%);
-  --bm-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px -12px rgba(15, 23, 42, 0.10);
-  --bm-shadow-elevated: 0 4px 12px rgba(15, 23, 42, 0.06), 0 24px 52px -18px rgba(15, 23, 42, 0.16);
-  --bm-shadow-btn: 0 1px 2px rgba(29, 78, 216, 0.28), 0 6px 18px -6px rgba(29, 78, 216, 0.4);
+  --bm-ambient-img-opacity: 0.16;
+  --bm-ambient-scrim: radial-gradient(ellipse 78% 74% at 50% 45%, rgba(245, 246, 248, 0.56) 0%, rgba(245, 246, 248, 0.86) 72%, rgba(245, 246, 248, 0.96) 100%);
+  --bm-shadow-card: 0 1px 2px rgba(14, 17, 22, 0.04), 0 10px 30px -12px rgba(14, 17, 22, 0.10);
+  --bm-shadow-elevated: 0 4px 12px rgba(14, 17, 22, 0.06), 0 24px 52px -18px rgba(14, 17, 22, 0.16);
+  --bm-shadow-btn: 0 1px 2px rgba(14, 17, 22, 0.25), 0 6px 18px -6px rgba(14, 17, 22, 0.3);
 }
 
 /* Tailwind v4 theme bridge */
@@ -413,39 +406,51 @@
   }
 }
 
-/* Smoked / frosted glass panels letting the full-screen DNA breathe underneath */
+/* Smoked / frosted optical glass panels */
 .bm-glass-panel {
   background-color: var(--bm-glass);
-  backdrop-filter: blur(20px) saturate(145%);
-  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  backdrop-filter: blur(22px) saturate(110%);
+  -webkit-backdrop-filter: blur(22px) saturate(110%);
 }
 
 .bm-card {
   background-color: var(--bm-surface);
   border: 1px solid var(--bm-line);
   box-shadow: var(--bm-shadow-card);
-  backdrop-filter: blur(18px) saturate(135%);
-  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  backdrop-filter: blur(20px) saturate(110%);
+  -webkit-backdrop-filter: blur(20px) saturate(110%);
 }
 
 .bm-card-glow {
   background-color: var(--bm-surface);
   border: 1px solid var(--bm-line);
   box-shadow: var(--bm-shadow-elevated);
-  backdrop-filter: blur(20px) saturate(140%);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(22px) saturate(115%);
+  -webkit-backdrop-filter: blur(22px) saturate(115%);
   position: relative;
 }
 
-/* Signature C · A · G · T real DNA accent beam */
+/* Signature optical silver-quartz hairline accent beam */
 .bm-accent-rule {
-  block-size: 2px;
+  block-size: 1px;
   background-image: linear-gradient(
     90deg,
-    #3B82F6 0%,
-    #22C55E 34%,
-    #F59E0B 68%,
-    #F43F5E 100%
+    transparent 0%,
+    rgba(244, 245, 247, 0.28) 25%,
+    rgba(255, 255, 255, 0.72) 50%,
+    rgba(244, 245, 247, 0.28) 75%,
+    transparent 100%
+  );
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bm-accent-rule {
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(14, 17, 22, 0.16) 25%,
+    rgba(14, 17, 22, 0.48) 50%,
+    rgba(14, 17, 22, 0.16) 75%,
+    transparent 100%
   );
 }
 
@@ -518,6 +523,7 @@
   font-family: var(--font-display);
 }
 
+/* Motion */
 @keyframes bm-fade-up {
   from {
     opacity: 0;
@@ -535,17 +541,17 @@
     transform: scale(1);
   }
   50% {
-    opacity: 0.55;
-    transform: scale(1.28);
+    opacity: 0.5;
+    transform: scale(1.25);
   }
 }
 
 @keyframes bm-slow-drift {
   0%, 100% {
-    transform: scale(1.03) translate3d(0, 0, 0);
+    transform: scale(1.04) translate3d(0, 0, 0);
   }
   50% {
-    transform: scale(1.07) translate3d(-0.6%, -0.4%, 0);
+    transform: scale(1.09) translate3d(-1.1%, -0.8%, 0);
   }
 }
 
@@ -557,6 +563,15 @@
   to {
     opacity: 0;
     transform: scale(1.03);
+  }
+}
+
+@keyframes bm-light-sweep {
+  0% {
+    transform: translateX(-110%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
   }
 }
 
@@ -574,13 +589,19 @@
 
 .bm-ambient-drift {
   @media (prefers-reduced-motion: no-preference) {
-    animation: bm-slow-drift 28s ease-in-out infinite;
+    animation: bm-slow-drift 26s ease-in-out infinite;
   }
 }
 
 .bm-splash-exiting {
   @media (prefers-reduced-motion: no-preference) {
     animation: bm-splash-exit 520ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+}
+
+.bm-caustic-sweep {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: bm-light-sweep 3.2s cubic-bezier(0.37, 0, 0.63, 1) infinite;
   }
 }
 

@@ -1,12 +1,8 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { NavPage } from "../types";
 import type { UserProfile } from "../api";
 import { BrandMark } from "./BrandMark";
 import { ThemeToggle } from "./ThemeToggle";
-
-const RealDna3D = lazy(() =>
-  import("./RealDna3D").then((m) => ({ default: m.RealDna3D })),
-);
 
 const AMBIENT_KEY = "biomind-ambient-dna";
 
@@ -182,7 +178,7 @@ export function AppShell({
         aria-hidden="true"
         className="no-print pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-canvas"
       >
-        {/* Instant photorealistic CPK DNA macro backdrop */}
+        {/* Instant photorealistic colorless darkfield DNA backdrop */}
         <img
           src="/dna-studio.jpg"
           alt=""
@@ -190,22 +186,16 @@ export function AppShell({
           style={{ opacity: "var(--bm-ambient-img-opacity)" }}
         />
 
-        {/* Live WebGL PDB:1BNA crystal structure spanning full viewport */}
+        {/* Soft moving optical glass caustic shimmer */}
         {ambientDna && (
-          <div
-            className="absolute inset-0"
-            style={{ opacity: "var(--bm-ambient-3d-opacity)" }}
-          >
-            <Suspense fallback={null}>
-              <RealDna3D
-                mode="backdrop"
-                interactive={false}
-                tiltZ={-0.62}
-                distance={36}
-                speed={0.28}
-                particles
-              />
-            </Suspense>
+          <div className="absolute inset-0 overflow-hidden opacity-[0.14]">
+            <div
+              className="bm-caustic-sweep h-full w-1/3"
+              style={{
+                background:
+                  "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.22) 50%, transparent 100%)",
+              }}
+            />
           </div>
         )}
 
@@ -356,7 +346,7 @@ export function AppShell({
                       onClick={toggleAmbientDna}
                       className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-ink-secondary transition hover:bg-surface-muted hover:text-ink"
                     >
-                      <span>Ambient 3D DNA</span>
+                      <span>Ambient DNA motion</span>
                       <span
                         className={`rounded px-1.5 py-0.5 font-mono text-[0.62rem] font-semibold uppercase ${
                           ambientDna
@@ -375,8 +365,8 @@ export function AppShell({
                       }}
                       className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-ink-secondary transition hover:bg-surface-muted hover:text-ink"
                     >
-                      <span>Replay 3D DNA intro</span>
-                      <span className="font-mono text-[0.65rem] text-brand-ink">1BNA</span>
+                      <span>Replay DNA intro</span>
+                      <span aria-hidden="true">↻</span>
                     </button>
                     <button
                       type="button"

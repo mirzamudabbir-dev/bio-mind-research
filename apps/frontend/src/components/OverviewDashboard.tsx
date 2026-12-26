@@ -1,10 +1,5 @@
-import { lazy, Suspense } from "react";
 import type { InputMode, KnowledgeDoc, ProjectSummary, SavedSessionItem } from "../api";
 import type { NavPage } from "../types";
-
-const RealDna3D = lazy(() =>
-  import("./RealDna3D").then((m) => ({ default: m.RealDna3D })),
-);
 
 interface OverviewDashboardProps {
   displayName: string;
@@ -83,21 +78,21 @@ export function OverviewDashboard({
             </div>
           </div>
 
-          <div className="relative hidden h-60 overflow-hidden rounded-2xl border border-line bg-[#080B10] lg:col-span-4 lg:block">
+          <div className="relative hidden h-56 overflow-hidden rounded-2xl border border-line bg-[#07080B] lg:col-span-4 lg:block">
             <img
               src="/dna-studio.jpg"
               alt=""
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55"
+              className="bm-ambient-drift pointer-events-none h-full w-full object-cover opacity-90"
             />
-            <div className="absolute inset-0">
-              <Suspense fallback={null}>
-                <RealDna3D mode="hero" interactive tiltZ={-0.38} distance={48} speed={0.75} particles={false} />
-              </Suspense>
-            </div>
-            <span className="pointer-events-none absolute bottom-2.5 right-3 rounded-full border border-white/15 bg-black/60 px-2 py-0.5 font-mono text-[0.58rem] uppercase tracking-[0.12em] text-[#FBBF24] backdrop-blur-md">
-              PDB: 1BNA · CPK 3D
-            </span>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  "radial-gradient(ellipse 75% 75% at 50% 50%, transparent 25%, rgba(7,8,11,0.72) 100%)",
+              }}
+            />
           </div>
         </div>
       </section>

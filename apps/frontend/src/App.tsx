@@ -34,8 +34,6 @@ import { WorkbenchPanel } from "./components/WorkbenchPanel";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import type { NavPage } from "./types";
 
-const INTRO_KEY = "biomind-intro-seen";
-
 function parseHashRoute(): { page: NavPage; reportId: string | null } {
   const raw = window.location.hash.replace(/^#\/?/, "");
   if (raw.startsWith("report/")) {
@@ -51,13 +49,8 @@ function parseHashRoute(): { page: NavPage; reportId: string | null } {
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
-  const [showIntro, setShowIntro] = useState<boolean>(() => {
-    try {
-      return window.sessionStorage.getItem(INTRO_KEY) !== "1";
-    } catch {
-      return true;
-    }
-  });
+  // Load full-screen DNA intro on every tab load/refresh
+  const [showIntro, setShowIntro] = useState<boolean>(true);
 
   useEffect(() => {
     if (!supabase) return;
@@ -71,15 +64,7 @@ export function App() {
     return () => listener.subscription.unsubscribe();
   }, []);
 
-  const finishIntro = () => {
-    try {
-      window.sessionStorage.setItem(INTRO_KEY, "1");
-    } catch {
-      // ignore storage failure
-    }
-    setShowIntro(false);
-  };
-
+  const finishIntro = () => setShowIntro(false);
   const replayIntro = () => setShowIntro(true);
 
   if (!authReady) {
