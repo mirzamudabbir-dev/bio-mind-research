@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { supabase } from "../supabase";
+import { BrandMark } from "./BrandMark";
 
 export function AuthGate() {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
@@ -53,119 +54,152 @@ export function AuthGate() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-xs">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">BioMind</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Sign in to save your research, collaborate in team projects, and upload your own papers.
-          </p>
-        </div>
-
-        <div className="mb-5 grid grid-cols-2 rounded-lg bg-slate-100 p-1">
-          <button
-            type="button"
-            onClick={() => {
-              setMode("signin");
-              setError(null);
-              setNotice(null);
-            }}
-            className={`rounded-md py-2 text-sm font-medium transition ${
-              mode === "signin" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600"
-            }`}
-          >
-            Sign in
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode("signup");
-              setError(null);
-              setNotice(null);
-            }}
-            className={`rounded-md py-2 text-sm font-medium transition ${
-              mode === "signup" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600"
-            }`}
-          >
-            Create account
-          </button>
-        </div>
-
-        {error && (
-          <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
-            {error}
+    <div className="bm-grid-backdrop flex min-h-dvh flex-col bg-canvas">
+      <div className="bm-accent-rule w-full" aria-hidden="true" />
+      <div className="flex flex-1 items-center justify-center px-4 py-12">
+        <div
+          className="bm-card w-full max-w-md rounded-2xl p-8"
+          style={{ boxShadow: "var(--shadow-elevated)" }}
+        >
+          <div className="mb-7">
+            <div className="flex items-center gap-3">
+              <BrandMark className="size-10" />
+              <div>
+                <h1 className="text-xl font-bold tracking-tight text-ink">BioMind</h1>
+                <p className="font-mono text-[0.7rem] font-medium uppercase tracking-[0.12em] text-bio-ink">
+                  Genomic Research Platform
+                </p>
+              </div>
+            </div>
+            <p className="bm-serif-display mt-5 text-[1.0625rem] leading-snug text-ink-secondary">
+              Evidence-backed sequence and variant analysis for research teams and independent labs.
+            </p>
+            <p className="mt-1.5 text-sm text-ink-muted">
+              Sign in to save your research, collaborate in team projects, and upload your own papers.
+            </p>
           </div>
-        )}
-        {notice && (
-          <div role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
-            {notice}
-          </div>
-        )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {mode === "signup" && (
-            <div className="space-y-1">
-              <label htmlFor="auth-name" className="block text-sm font-medium text-slate-800">
-                Your name
-              </label>
-              <input
-                id="auth-name"
-                type="text"
-                autoComplete="name"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Dr. Aisha Khan"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base"
-              />
+          <div className="mb-6 grid grid-cols-2 rounded-lg border border-line-subtle bg-surface-muted p-1">
+            <button
+              type="button"
+              onClick={() => {
+                setMode("signin");
+                setError(null);
+                setNotice(null);
+              }}
+              className={`rounded-md py-2 text-sm font-medium transition ${
+                mode === "signin"
+                  ? "border border-line-subtle bg-surface text-ink shadow-xs"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode("signup");
+                setError(null);
+                setNotice(null);
+              }}
+              className={`rounded-md py-2 text-sm font-medium transition ${
+                mode === "signup"
+                  ? "border border-line-subtle bg-surface text-ink shadow-xs"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              Create account
+            </button>
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="mb-4 flex items-start gap-2 rounded-lg border border-danger-border bg-danger-soft p-3 text-sm text-danger"
+            >
+              <span aria-hidden="true" className="mt-0.5 font-semibold">
+                !
+              </span>
+              <span>{error}</span>
+            </div>
+          )}
+          {notice && (
+            <div
+              role="status"
+              className="mb-4 flex items-start gap-2 rounded-lg border border-verified-border bg-verified-soft p-3 text-sm text-verified"
+            >
+              <span aria-hidden="true" className="mt-0.5 font-semibold">
+                ✓
+              </span>
+              <span>{notice}</span>
             </div>
           )}
 
-          <div className="space-y-1">
-            <label htmlFor="auth-email" className="block text-sm font-medium text-slate-800">
-              Email
-            </label>
-            <input
-              id="auth-email"
-              type="email"
-              autoComplete="email"
-              autoCapitalize="none"
-              spellCheck={false}
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base"
-            />
-          </div>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {mode === "signup" && (
+              <div className="space-y-1.5">
+                <label htmlFor="auth-name" className="block text-sm font-medium text-ink">
+                  Your name
+                </label>
+                <input
+                  id="auth-name"
+                  type="text"
+                  autoComplete="name"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="Dr. Aisha Khan"
+                  className="w-full rounded-lg border border-line-input bg-surface px-3.5 py-2.5 text-base text-ink transition hover:border-line-input-hover"
+                />
+              </div>
+            )}
 
-          <div className="space-y-1">
-            <label htmlFor="auth-password" className="block text-sm font-medium text-slate-800">
-              Password
-            </label>
-            <input
-              id="auth-password"
-              type="password"
-              autoComplete={mode === "signin" ? "current-password" : "new-password"}
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base"
-            />
-          </div>
+            <div className="space-y-1.5">
+              <label htmlFor="auth-email" className="block text-sm font-medium text-ink">
+                Email
+              </label>
+              <input
+                id="auth-email"
+                type="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="w-full rounded-lg border border-line-input bg-surface px-3.5 py-2.5 text-base text-ink transition hover:border-line-input-hover"
+              />
+            </div>
 
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-lg bg-teal-700 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-60"
-          >
-            {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
-          </button>
-        </form>
+            <div className="space-y-1.5">
+              <label htmlFor="auth-password" className="block text-sm font-medium text-ink">
+                Password
+              </label>
+              <input
+                id="auth-password"
+                type="password"
+                autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full rounded-lg border border-line-input bg-surface px-3.5 py-2.5 text-base text-ink transition hover:border-line-input-hover"
+              />
+            </div>
 
-        <p className="mt-5 text-center text-xs text-slate-500">
-          Research-support platform only — not a clinical diagnostic tool.
-        </p>
+            <button
+              type="submit"
+              disabled={busy}
+              className="bm-btn-primary mt-1 min-h-11 w-full rounded-lg py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
+            </button>
+          </form>
+
+          <p className="mt-6 border-t border-line-subtle pt-4 text-center text-xs text-ink-muted">
+            Research-support platform only — not a clinical diagnostic tool.
+          </p>
+        </div>
       </div>
     </div>
   );

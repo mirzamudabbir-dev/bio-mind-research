@@ -17,22 +17,29 @@ interface ReportViewProps {
 
 function SectionList({
   title,
+  accentClass,
   items,
   emptyText,
 }: {
   title: string;
+  accentClass: string;
   items: string[];
   emptyText: string;
 }) {
   return (
-    <section className="break-inside-avoid rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-      <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+    <section className="bm-card break-inside-avoid rounded-xl p-5">
+      <div className="flex items-center gap-2.5">
+        <span aria-hidden="true" className={`size-2 rounded-full ${accentClass}`} />
+        <h3 className="text-sm font-semibold tracking-tight text-ink">{title}</h3>
+      </div>
       {items.length === 0 ? (
-        <p className="mt-2 text-sm text-slate-500">{emptyText}</p>
+        <p className="mt-3 text-sm text-ink-muted">{emptyText}</p>
       ) : (
-        <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-slate-700">
+        <ul className="mt-3.5 list-disc space-y-2.5 pl-5 text-sm leading-relaxed text-ink-secondary marker:text-line-input">
           {items.map((item, idx) => (
-            <li key={`${idx}-${item.slice(0, 24)}`}>{item}</li>
+            <li key={`${idx}-${item.slice(0, 24)}`} className="max-w-[72ch]">
+              {item}
+            </li>
           ))}
         </ul>
       )}
@@ -92,105 +99,129 @@ export function ReportView({ envelope }: ReportViewProps) {
   };
 
   const exportButtonClass =
-    "bm-btn-secondary rounded-lg px-2.5 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed";
+    "bm-btn-secondary cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50";
 
   return (
     <article className="space-y-5" aria-labelledby="report-heading">
-      <div className="break-inside-avoid rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 id="report-heading" className="text-xl font-bold text-slate-900">
-              Research Report
-            </h2>
-            <p className="mt-1 text-sm text-slate-600">
-              ID: <span className="font-mono text-slate-800">{report.research_id}</span> · Mode:{" "}
-              <span className="capitalize">{report.input_type}</span> · Version{" "}
-              {envelope.report_version}
-            </p>
-            {report.research_question && (
-              <p className="mt-2 text-sm text-slate-700">
-                <strong className="font-medium text-slate-900">Question:</strong>{" "}
-                {report.research_question}
+      <div className="bm-card break-inside-avoid overflow-hidden rounded-2xl">
+        <div className="bm-accent-rule w-full" aria-hidden="true" />
+        <div className="p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="font-mono text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-bio-ink">
+                Analysis Dossier
               </p>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <span
-              className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
-                report.verification_passed
-                  ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200"
-                  : "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
-              }`}
-            >
-              {report.verification_passed ? "Checks passed" : "Checks flagged warnings"}
-            </span>
-            {report.is_partial && (
-              <span className="inline-flex items-center rounded-full bg-rose-50 px-3 py-1 text-xs font-medium text-rose-800 ring-1 ring-rose-200">
-                Partial report
+              <h2
+                id="report-heading"
+                className="bm-serif-display mt-1 text-2xl font-semibold tracking-tight text-ink"
+              >
+                Research Report
+              </h2>
+              <p className="mt-1.5 text-xs text-ink-muted">
+                ID:{" "}
+                <span className="bm-tabular rounded bg-surface-muted px-1.5 py-0.5 font-mono text-ink">
+                  {report.research_id}
+                </span>{" "}
+                · Mode:{" "}
+                <span className="font-medium capitalize text-ink-secondary">
+                  {report.input_type}
+                </span>{" "}
+                · Version <span className="bm-tabular font-mono">{envelope.report_version}</span>
+              </p>
+              {report.research_question && (
+                <p className="mt-2.5 max-w-[70ch] text-sm text-ink-secondary">
+                  <strong className="font-semibold text-ink">Question:</strong>{" "}
+                  {report.research_question}
+                </p>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
+                  report.verification_passed
+                    ? "border-verified-border bg-verified-soft text-verified"
+                    : "border-warning-border bg-warning-soft text-warning"
+                }`}
+              >
+                <span aria-hidden="true">{report.verification_passed ? "✓" : "⚠"}</span>
+                {report.verification_passed ? "Checks passed" : "Checks flagged warnings"}
               </span>
-            )}
+              {report.is_partial && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-danger-border bg-danger-soft px-3 py-1 text-xs font-semibold text-danger">
+                  <span aria-hidden="true">!</span>
+                  Partial report
+                </span>
+              )}
+            </div>
           </div>
-        </div>
 
-        <div className="no-print mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
-          <span className="mr-1 text-xs font-medium text-slate-600">Download report:</span>
-          <button
-            type="button"
-            onClick={() => handleExport("pdf")}
-            className="bm-btn-primary rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer"
-          >
-            PDF
-          </button>
-          <button
-            type="button"
-            onClick={() => handleExport("csv")}
-            className={exportButtonClass}
-          >
-            CSV (Excel)
-          </button>
-          <button
-            type="button"
-            onClick={() => handleExport("tsv")}
-            className={exportButtonClass}
-          >
-            TSV
-          </button>
-          <button
-            type="button"
-            onClick={() => handleExport("md")}
-            className={exportButtonClass}
-          >
-            Markdown (.md)
-          </button>
-          <button
-            type="button"
-            disabled={report.citations.length === 0}
-            onClick={() => handleExport("bib")}
-            className={exportButtonClass}
-            title={
-              report.citations.length === 0
-                ? "No citations in this report"
-                : "Download citations for Zotero, Mendeley, or LaTeX"
-            }
-          >
-            BibTeX (.bib)
-          </button>
-          <button
-            type="button"
-            onClick={() => handleExport("json")}
-            className={exportButtonClass}
-          >
-            JSON
-          </button>
-          <span aria-live="polite" className="ml-auto text-xs text-slate-500">
-            {exportNotice}
-          </span>
+          <div className="no-print mt-5 flex flex-wrap items-center gap-2 border-t border-line-subtle pt-4">
+            <span className="mr-1 font-mono text-[0.68rem] font-semibold uppercase tracking-[0.1em] text-ink-muted">
+              Export:
+            </span>
+            <button
+              type="button"
+              onClick={() => handleExport("pdf")}
+              className="bm-btn-primary cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold"
+            >
+              PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExport("csv")}
+              className={exportButtonClass}
+            >
+              CSV (Excel)
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExport("tsv")}
+              className={exportButtonClass}
+            >
+              TSV
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExport("md")}
+              className={exportButtonClass}
+            >
+              Markdown (.md)
+            </button>
+            <button
+              type="button"
+              disabled={report.citations.length === 0}
+              onClick={() => handleExport("bib")}
+              className={exportButtonClass}
+              title={
+                report.citations.length === 0
+                  ? "No citations in this report"
+                  : "Download citations for Zotero, Mendeley, or LaTeX"
+              }
+            >
+              BibTeX (.bib)
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExport("json")}
+              className={exportButtonClass}
+            >
+              JSON
+            </button>
+            <span aria-live="polite" className="ml-auto text-xs text-ink-muted">
+              {exportNotice}
+            </span>
+          </div>
         </div>
       </div>
 
-      <section className="break-inside-avoid rounded-xl border border-teal-200 bg-teal-50/50 p-5">
-        <h3 className="text-base font-semibold text-teal-950">Plain-Language Summary</h3>
-        <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-800">
+      <section className="break-inside-avoid rounded-2xl border border-brand-soft-border bg-brand-soft/65 p-6">
+        <p className="font-mono text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-brand-ink">
+          Executive Synthesis
+        </p>
+        <h3 className="bm-serif-display mt-1 text-lg font-semibold text-ink">
+          Plain-Language Summary
+        </h3>
+        <p className="bm-serif-display mt-2.5 max-w-[70ch] whitespace-pre-wrap text-[1rem] leading-[1.68] text-ink-secondary">
           {report.interpretation}
         </p>
       </section>
@@ -198,11 +229,13 @@ export function ReportView({ envelope }: ReportViewProps) {
       <div className="grid gap-4 md:grid-cols-2">
         <SectionList
           title="Database-Verified Facts"
+          accentClass="bg-bio"
           items={report.database_annotated_facts}
           emptyText="No database records were matched for this request."
         />
         <SectionList
           title="Computed Model Signals"
+          accentClass="bg-brand"
           items={report.computed_results}
           emptyText="No computational DNA model results were generated."
         />
@@ -210,41 +243,53 @@ export function ReportView({ envelope }: ReportViewProps) {
 
       <SectionList
         title="Literature Evidence"
+        accentClass="bg-ink-muted"
         items={report.literature_supported_findings}
         emptyText="No supporting paper passages were found in the saved library."
       />
 
       {report.citations.length > 0 && (
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <h3 className="text-base font-semibold text-slate-900">Source Citations</h3>
-          <div className="mt-3 overflow-x-auto">
+        <section className="bm-card rounded-xl p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-sm font-semibold tracking-tight text-ink">Source Citations</h3>
+            <span className="bm-tabular font-mono text-xs text-ink-muted">
+              {report.citations.length} source{report.citations.length === 1 ? "" : "s"}
+            </span>
+          </div>
+          <div className="mt-3.5 overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="py-2 pr-4">#</th>
-                  <th className="py-2 pr-4">Source</th>
-                  <th className="py-2 pr-4">Section</th>
-                  <th className="py-2 pr-4">Page</th>
-                  <th className="py-2 pr-4">RRF score</th>
-                  <th className="py-2">Rerank score</th>
+                <tr className="border-b border-line bg-surface-subtle text-[0.7rem] font-semibold uppercase tracking-[0.08em] text-ink-muted">
+                  <th className="py-2.5 pl-3 pr-4">#</th>
+                  <th className="py-2.5 pr-4">Source</th>
+                  <th className="py-2.5 pr-4">Section</th>
+                  <th className="py-2.5 pr-4">Page</th>
+                  <th className="py-2.5 pr-4 text-right">RRF score</th>
+                  <th className="py-2.5 pl-4 pr-3 text-right">Rerank score</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
+              <tbody className="divide-y divide-line-subtle text-ink-secondary">
                 {report.citations.map((cit) => (
                   <tr
                     key={`${cit.index}-${cit.source_key ?? "unknown"}`}
-                    className="break-inside-avoid"
+                    className="break-inside-avoid transition-colors hover:bg-surface-subtle/70"
                   >
-                    <td className="py-2 pr-4 font-mono text-xs">{cit.index}</td>
-                    <td className="py-2 pr-4 font-medium">{cit.source_key ?? "Unknown"}</td>
-                    <td className="py-2 pr-4">{cit.section_title ?? "—"}</td>
-                    <td className="py-2 pr-4">{cit.page_start ?? "—"}</td>
-                    <td className="py-2 pr-4 font-mono text-xs">
+                    <td className="bm-tabular py-2.5 pl-3 pr-4 font-mono text-xs text-ink-muted">
+                      {cit.index}
+                    </td>
+                    <td className="py-2.5 pr-4 font-medium text-ink">
+                      {cit.source_key ?? "Unknown"}
+                    </td>
+                    <td className="py-2.5 pr-4">{cit.section_title ?? "—"}</td>
+                    <td className="bm-tabular py-2.5 pr-4 font-mono text-xs">
+                      {cit.page_start ?? "—"}
+                    </td>
+                    <td className="bm-tabular py-2.5 pr-4 text-right font-mono text-xs">
                       {cit.rrf_score !== null && cit.rrf_score !== undefined
                         ? cit.rrf_score.toFixed(4)
                         : "—"}
                     </td>
-                    <td className="py-2 font-mono text-xs">
+                    <td className="bm-tabular py-2.5 pl-4 pr-3 text-right font-mono text-xs">
                       {cit.rerank_score !== null && cit.rerank_score !== undefined
                         ? cit.rerank_score.toFixed(4)
                         : "—"}
@@ -254,7 +299,7 @@ export function ReportView({ envelope }: ReportViewProps) {
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-xs text-slate-500">
+          <p className="mt-3 text-xs text-ink-muted">
             Search and rerank scores measure text relevance only — they are not probabilities of scientific truth.
           </p>
         </section>
@@ -262,12 +307,13 @@ export function ReportView({ envelope }: ReportViewProps) {
 
       <SectionList
         title="Uncertainty & Limitations"
+        accentClass="bg-warning"
         items={report.uncertainty_and_limitations}
         emptyText="No additional warnings were recorded."
       />
 
-      <aside className="break-inside-avoid rounded-xl border border-slate-300 bg-slate-100 p-4 text-xs leading-relaxed text-slate-700">
-        <strong className="font-semibold text-slate-900">Research use only:</strong>{" "}
+      <aside className="break-inside-avoid rounded-xl border border-line bg-surface-muted/80 p-4 text-xs leading-relaxed text-ink-secondary">
+        <strong className="font-semibold text-ink">Research use only:</strong>{" "}
         {report.disclaimer}
       </aside>
     </article>

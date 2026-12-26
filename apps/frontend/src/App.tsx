@@ -20,6 +20,7 @@ import {
   type VariantFormat,
 } from "./api";
 import { AuthGate } from "./components/AuthGate";
+import { BrandMark } from "./components/BrandMark";
 import { KnowledgeBasePanel } from "./components/KnowledgeBasePanel";
 import { ProjectsPanel } from "./components/ProjectsPanel";
 import { ReportView } from "./components/ReportView";
@@ -57,8 +58,9 @@ export function App() {
 
   if (!authReady) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-600">
-        Loading BioMind…
+      <div className="bm-grid-backdrop flex min-h-dvh flex-col items-center justify-center gap-3 bg-canvas text-sm text-ink-muted">
+        <BrandMark className="size-10" />
+        <p className="font-mono text-xs uppercase tracking-[0.12em]">Loading BioMind…</p>
       </div>
     );
   }
@@ -439,39 +441,48 @@ function WorkspaceShell({ session }: { session: Session | null }) {
   };
 
   const inputClass = (field: string) =>
-    `w-full rounded-lg border px-3 py-2.5 text-base text-slate-900 shadow-xs transition ${
+    `w-full rounded-lg border px-3.5 py-2.5 text-sm text-ink transition ${
       errors[field]
-        ? "border-rose-500 bg-rose-50/40"
-        : "border-slate-300 bg-white hover:border-slate-400"
+        ? "border-danger bg-danger-soft/45"
+        : "border-line-input bg-surface hover:border-line-input-hover"
     }`;
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-dvh">
       <div aria-live="polite" className="visually-hidden">
         {announcement}
       </div>
 
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">BioMind</h1>
-            <p className="text-xs text-slate-600">
-              Evidence-backed genomic research workspace (not a clinical diagnostic tool)
-            </p>
+      <header className="bm-masthead sticky top-0 z-20 border-b border-line">
+        <div className="bm-accent-rule w-full" aria-hidden="true" />
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+          <div className="flex items-center gap-3">
+            <BrandMark className="size-9" />
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-lg font-bold tracking-tight text-ink">BioMind</h1>
+                <span className="rounded-full border border-bio-border bg-bio-soft px-2 py-0.5 font-mono text-[0.65rem] font-semibold uppercase tracking-[0.08em] text-bio-ink">
+                  Research Use Only
+                </span>
+              </div>
+              <p className="text-xs text-ink-muted">
+                Evidence-backed genomic research workspace (not a clinical diagnostic tool)
+              </p>
+            </div>
           </div>
           {session && (
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setShowProfileEdit((v) => !v)}
-                className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-200"
+                className="rounded-full border border-line bg-surface-subtle px-3 py-1.5 text-xs font-medium text-ink transition hover:border-line-input hover:bg-surface-muted"
               >
                 {profile?.display_name || session.user.email}
               </button>
               <button
                 type="button"
                 onClick={() => supabase?.auth.signOut()}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="bm-btn-secondary rounded-lg px-3 py-1.5 text-xs font-medium"
               >
                 Sign out
               </button>
@@ -479,7 +490,7 @@ function WorkspaceShell({ session }: { session: Session | null }) {
           )}
         </div>
 
-        <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4" aria-label="Workspace">
+        <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4 sm:px-6" aria-label="Workspace">
           {(
             [
               ["research", "New Research"],
@@ -492,10 +503,10 @@ function WorkspaceShell({ session }: { session: Session | null }) {
               key={id}
               type="button"
               onClick={() => setPage(id)}
-              className={`whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition ${
+              className={`bm-tabular whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition ${
                 page === id || (page === "report" && reportReturnPage === id)
-                  ? "border-teal-700 text-teal-800"
-                  : "border-transparent text-slate-600 hover:text-slate-900"
+                  ? "border-brand text-brand-ink"
+                  : "border-transparent text-ink-muted hover:border-line-input hover:text-ink"
               }`}
             >
               {label}
@@ -504,37 +515,37 @@ function WorkspaceShell({ session }: { session: Session | null }) {
         </nav>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-6">
+      <main className="mx-auto max-w-5xl space-y-6 px-4 py-7 sm:px-6">
         {showProfileEdit && profile && (
           <form
             onSubmit={handleSaveProfile}
-            className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
+            className="bm-card flex flex-wrap items-end gap-3 rounded-2xl p-5"
           >
-            <div className="flex-1 min-w-48">
-              <label htmlFor="prof-name" className="block text-xs font-medium text-slate-700">
+            <div className="min-w-48 flex-1">
+              <label htmlFor="prof-name" className="block text-xs font-medium text-ink-secondary">
                 Display name
               </label>
               <input
                 id="prof-name"
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-lg border border-line-input bg-surface px-3 py-2 text-sm text-ink transition hover:border-line-input-hover"
               />
             </div>
-            <div className="flex-1 min-w-48">
-              <label htmlFor="prof-inst" className="block text-xs font-medium text-slate-700">
+            <div className="min-w-48 flex-1">
+              <label htmlFor="prof-inst" className="block text-xs font-medium text-ink-secondary">
                 Lab / Institution (optional)
               </label>
               <input
                 id="prof-inst"
                 value={editInst}
                 onChange={(e) => setEditInst(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-lg border border-line-input bg-surface px-3 py-2 text-sm text-ink transition hover:border-line-input-hover"
               />
             </div>
             <button
               type="submit"
-              className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
+              className="bm-btn-primary rounded-lg px-4 py-2 text-sm font-semibold"
             >
               Save Profile
             </button>
@@ -542,19 +553,26 @@ function WorkspaceShell({ session }: { session: Session | null }) {
         )}
 
         {page === "history" && (
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-slate-900">Saved Research History</h2>
+          <section className="bm-card rounded-2xl p-6">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="font-mono text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-bio-ink">
+                  Archive
+                </p>
+                <h2 className="mt-0.5 text-lg font-semibold tracking-tight text-ink">
+                  Saved Research History
+                </h2>
+              </div>
               <button
                 type="button"
                 onClick={loadWorkspaceData}
-                className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="bm-btn-secondary rounded-lg px-3 py-1.5 text-xs font-medium"
               >
                 Refresh
               </button>
             </div>
             {history.length === 0 ? (
-              <p className="mt-3 text-sm text-slate-500">
+              <p className="mt-4 rounded-xl border border-dashed border-line p-5 text-sm text-ink-muted">
                 No saved runs yet. Start your first run under "New Research".
               </p>
             ) : (
@@ -562,31 +580,35 @@ function WorkspaceShell({ session }: { session: Session | null }) {
                 {history.map((item) => (
                   <li
                     key={item.research_id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-subtle/35 p-4 transition hover:border-line-input/80 hover:bg-surface"
                   >
                     <div>
-                      <div className="text-sm font-semibold text-slate-900">
+                      <div className="text-sm font-semibold text-ink">
                         {item.research_question}
                       </div>
-                      <div className="mt-1 text-xs text-slate-500">
-                        <span className="font-mono">{item.research_id}</span> ·{" "}
-                        <span className="capitalize">{item.input_type}</span> ·{" "}
-                        <strong className="uppercase">{item.status}</strong> ·{" "}
-                        {item.project_name ? `Project: ${item.project_name}` : "Personal"}
+                      <div className="mt-1 text-xs text-ink-muted">
+                        <span className="bm-tabular rounded bg-surface-muted px-1.5 py-0.5 font-mono text-ink-secondary">
+                          {item.research_id}
+                        </span>{" "}
+                        · <span className="capitalize">{item.input_type}</span> ·{" "}
+                        <strong className="font-mono text-[0.7rem] uppercase text-brand-ink">
+                          {item.status}
+                        </strong>{" "}
+                        · {item.project_name ? `Project: ${item.project_name}` : "Personal"}
                       </div>
                     </div>
                     <div className="flex gap-2">
                       <button
                         type="button"
                         onClick={() => handleReuseInputs(item)}
-                        className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        className="bm-btn-secondary rounded-lg px-3 py-1.5 text-xs font-medium"
                       >
                         Reuse inputs
                       </button>
                       <button
                         type="button"
                         onClick={() => handleOpenSavedReport(item.research_id)}
-                        className="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-800"
+                        className="bm-btn-primary rounded-lg px-3 py-1.5 text-xs font-medium"
                       >
                         Open report
                       </button>
@@ -615,7 +637,7 @@ function WorkspaceShell({ session }: { session: Session | null }) {
               <button
                 type="button"
                 onClick={() => setPage(reportReturnPage)}
-                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className="bm-btn-secondary rounded-lg px-3.5 py-2 text-sm font-medium"
               >
                 ← Back to{" "}
                 {reportReturnPage === "projects"
@@ -626,7 +648,9 @@ function WorkspaceShell({ session }: { session: Session | null }) {
               </button>
               <div className="flex items-center gap-2">
                 {activeResearchId && (
-                  <span className="font-mono text-xs text-slate-500">{activeResearchId}</span>
+                  <span className="bm-tabular rounded bg-surface-muted px-2 py-1 font-mono text-xs text-ink-secondary">
+                    {activeResearchId}
+                  </span>
                 )}
                 {(() => {
                   const match = history.find((item) => item.research_id === activeResearchId);
@@ -634,7 +658,7 @@ function WorkspaceShell({ session }: { session: Session | null }) {
                     <button
                       type="button"
                       onClick={() => handleReuseInputs(match)}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      className="bm-btn-secondary rounded-lg px-3 py-1.5 text-xs font-medium"
                     >
                       Reuse inputs
                     </button>
@@ -644,13 +668,22 @@ function WorkspaceShell({ session }: { session: Session | null }) {
             </div>
 
             {reportError && (
-              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-                {reportError}
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-soft p-4 text-sm text-danger"
+              >
+                <span aria-hidden="true" className="font-semibold">
+                  !
+                </span>
+                <span>{reportError}</span>
               </div>
             )}
 
             {reportLoading && !report && (
-              <div role="status" className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600 shadow-xs">
+              <div
+                role="status"
+                className="bm-card rounded-2xl p-8 text-center text-sm text-ink-muted"
+              >
                 Loading report…
               </div>
             )}
@@ -658,31 +691,47 @@ function WorkspaceShell({ session }: { session: Session | null }) {
             {report && <ReportView envelope={report} />}
 
             {jobStatus && (
-              <section className="no-print rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <section className="no-print bm-card rounded-2xl p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-base font-semibold text-slate-900">Run Details & Progress</h2>
-                    <p className="mt-0.5 text-xs text-slate-600">
-                      ID: <span className="font-mono">{jobStatus.research_id}</span> · Status:{" "}
-                      <strong className="uppercase">{jobStatus.status}</strong>
+                    <p className="font-mono text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-brand-ink">
+                      Pipeline Log
+                    </p>
+                    <h2 className="mt-0.5 text-base font-semibold tracking-tight text-ink">
+                      Run Details & Progress
+                    </h2>
+                    <p className="mt-0.5 text-xs text-ink-muted">
+                      ID:{" "}
+                      <span className="bm-tabular rounded bg-surface-muted px-1.5 py-0.5 font-mono text-ink-secondary">
+                        {jobStatus.research_id}
+                      </span>{" "}
+                      · Status:{" "}
+                      <strong className="font-mono text-[0.7rem] uppercase text-brand-ink">
+                        {jobStatus.status}
+                      </strong>
                     </p>
                   </div>
                   {(jobStatus.status === "queued" || jobStatus.status === "running") && (
                     <button
                       type="button"
                       onClick={handleCancel}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      className="bm-btn-secondary rounded-lg px-3 py-1.5 text-xs font-medium"
                     >
                       Cancel job
                     </button>
                   )}
                 </div>
                 {events.length > 0 && (
-                  <ol className="mt-4 space-y-2 border-l-2 border-slate-200 pl-4 text-sm text-slate-700">
+                  <ol className="mt-4 space-y-2 border-l-2 border-brand-soft-border pl-4 text-sm text-ink-secondary">
                     {events.map((ev, idx) => (
                       <li key={`${idx}-${ev.created_at}`}>
-                        <span className="font-medium capitalize text-slate-900">{ev.event_type}</span>
-                        {ev.stage ? ` (${ev.stage})` : ""}: {ev.message}
+                        <span className="font-semibold capitalize text-ink">{ev.event_type}</span>
+                        {ev.stage ? (
+                          <span className="font-mono text-xs text-ink-muted"> ({ev.stage})</span>
+                        ) : (
+                          ""
+                        )}
+                        : {ev.message}
                       </li>
                     ))}
                   </ol>
@@ -694,21 +743,26 @@ function WorkspaceShell({ session }: { session: Session | null }) {
 
         {page === "research" && (
           <>
-            <section className="no-print rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 id={formTitleId} className="text-lg font-semibold text-slate-900">
-                  Start a Research Run
-                </h2>
+            <section className="no-print bm-card rounded-2xl p-6 sm:p-7">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="font-mono text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-bio-ink">
+                    Analysis Workbench
+                  </p>
+                  <h2 id={formTitleId} className="mt-0.5 text-lg font-semibold tracking-tight text-ink">
+                    Start a Research Run
+                  </h2>
+                </div>
                 {editableProjects.length > 0 && (
                   <div className="flex items-center gap-2 text-xs">
-                    <label htmlFor="save-scope" className="font-medium text-slate-600">
+                    <label htmlFor="save-scope" className="font-medium text-ink-secondary">
                       Save in:
                     </label>
                     <select
                       id="save-scope"
                       value={selectedProjectId}
                       onChange={(e) => setSelectedProjectId(e.target.value)}
-                      className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                      className="rounded-lg border border-line-input bg-surface px-2.5 py-1.5 text-xs text-ink transition hover:border-line-input-hover"
                     >
                       <option value="">Personal (only me)</option>
                       {editableProjects.map((p) => (
@@ -724,7 +778,7 @@ function WorkspaceShell({ session }: { session: Session | null }) {
               <div
                 role="tablist"
                 aria-label="Input type"
-                className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3"
+                className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-3"
               >
                 {MODES.map((item, idx) => {
                   const selected = mode === item.id;
@@ -745,14 +799,16 @@ function WorkspaceShell({ session }: { session: Session | null }) {
                         setErrors({});
                         setSubmitError(null);
                       }}
-                      className={`rounded-xl border px-4 py-3 text-left transition ${
+                      className={`rounded-xl border px-4 py-3.5 text-left transition ${
                         selected
-                          ? "border-teal-600 bg-teal-50 text-teal-950 ring-1 ring-teal-600"
-                          : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                          ? "border-brand bg-brand-soft text-brand-ink ring-1 ring-brand"
+                          : "border-line bg-surface-subtle text-ink-secondary hover:border-line-input hover:bg-surface-muted/70"
                       }`}
                     >
                       <div className="text-sm font-semibold">{item.label}</div>
-                      <div className="mt-0.5 text-xs text-slate-600">{item.help}</div>
+                      <div className={`mt-0.5 text-xs ${selected ? "text-brand-ink/80" : "text-ink-muted"}`}>
+                        {item.help}
+                      </div>
                     </button>
                   );
                 })}
@@ -764,26 +820,39 @@ function WorkspaceShell({ session }: { session: Session | null }) {
                     ref={firstErrorRef}
                     tabIndex={-1}
                     role="alert"
-                    className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900"
+                    className="flex items-start gap-2 rounded-lg border border-danger-border bg-danger-soft p-3 text-sm text-danger"
                   >
-                    <strong className="font-semibold">Please check your inputs:</strong>{" "}
-                    {Object.values(errors)[0]}
+                    <span aria-hidden="true" className="font-semibold">
+                      !
+                    </span>
+                    <span>
+                      <strong className="font-semibold">Please check your inputs:</strong>{" "}
+                      {Object.values(errors)[0]}
+                    </span>
                   </div>
                 )}
                 {submitError && (
-                  <div role="alert" className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900">
-                    {submitError}
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-lg border border-danger-border bg-danger-soft p-3 text-sm text-danger"
+                  >
+                    <span aria-hidden="true" className="font-semibold">
+                      !
+                    </span>
+                    <span>{submitError}</span>
                   </div>
                 )}
 
                 {needsSequence && (
-                  <fieldset className="space-y-4 rounded-xl border border-slate-200 p-4">
-                    <legend className="px-2 text-sm font-semibold text-slate-900">DNA Sequence</legend>
+                  <fieldset className="space-y-4 rounded-xl border border-line bg-surface-subtle/40 p-5">
+                    <legend className="rounded bg-surface px-2 font-mono text-[0.7rem] font-semibold uppercase tracking-[0.1em] text-ink-secondary">
+                      DNA Sequence
+                    </legend>
                     <div className="space-y-1.5">
-                      <label htmlFor="dna-input" className="block text-sm font-medium text-slate-800">
-                        DNA letters or FASTA text <span aria-hidden="true">*</span>
+                      <label htmlFor="dna-input" className="block text-sm font-medium text-ink">
+                        DNA letters or FASTA text <span aria-hidden="true" className="text-danger">*</span>
                       </label>
-                      <p id="dna-hint" className="text-xs text-slate-500">
+                      <p id="dna-hint" className="text-xs text-ink-muted">
                         Paste A, C, G, T (or N for unknown). FASTA title lines starting with &gt; are accepted.
                       </p>
                       <textarea
@@ -799,14 +868,14 @@ function WorkspaceShell({ session }: { session: Session | null }) {
                         autoCapitalize="none"
                         autoCorrect="off"
                         spellCheck={false}
-                        className={`${inputClass("sequence")} font-mono text-sm`}
+                        className={`${inputClass("sequence")} bm-dna-field text-[0.8125rem]`}
                         placeholder="ATGGAGGAGCCGCAGTCAGATCCTAGCGTCGAG..."
                       />
-                      {errors.sequence && <p className="text-xs font-medium text-rose-700">Error: {errors.sequence}</p>}
+                      {errors.sequence && <p className="text-xs font-medium text-danger">Error: {errors.sequence}</p>}
                     </div>
                     <div className="grid gap-4 sm:grid-cols-3">
-                      <div className="space-y-1">
-                        <label htmlFor="seq-file" className="block text-xs font-medium text-slate-700">
+                      <div className="space-y-1.5">
+                        <label htmlFor="seq-file" className="block text-xs font-medium text-ink-secondary">
                           Or load a FASTA / TXT file
                         </label>
                         <input
@@ -814,17 +883,17 @@ function WorkspaceShell({ session }: { session: Session | null }) {
                           type="file"
                           accept=".fa,.fasta,.txt"
                           onChange={handleFastaFile}
-                          className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-medium hover:file:bg-slate-200"
+                          className="block w-full text-xs text-ink-muted file:mr-3 file:px-3 file:py-2 file:text-xs"
                         />
                       </div>
-                      <div className="space-y-1">
-                        <label htmlFor="seq-org" className="block text-xs font-medium text-slate-700">
+                      <div className="space-y-1.5">
+                        <label htmlFor="seq-org" className="block text-xs font-medium text-ink-secondary">
                           Species (optional)
                         </label>
                         <input id="seq-org" value={seqOrganism} onChange={(e) => setSeqOrganism(e.target.value)} placeholder="Homo sapiens" className={inputClass("seqOrganism")} />
                       </div>
-                      <div className="space-y-1">
-                        <label htmlFor="seq-assembly" className="block text-xs font-medium text-slate-700">
+                      <div className="space-y-1.5">
+                        <label htmlFor="seq-assembly" className="block text-xs font-medium text-ink-secondary">
                           Genome map version (optional)
                         </label>
                         <select id="seq-assembly" value={seqAssembly} onChange={(e) => setSeqAssembly(e.target.value)} className={inputClass("seqAssembly")}>
@@ -835,9 +904,9 @@ function WorkspaceShell({ session }: { session: Session | null }) {
                       </div>
                     </div>
                     {mode === "combined" && (
-                      <div className="grid gap-4 border-t border-slate-100 pt-3 sm:grid-cols-3">
+                      <div className="grid gap-4 border-t border-line-subtle pt-4 sm:grid-cols-3">
                         <input placeholder="Snippet chromosome (e.g. 17)" value={seqChromosome} onChange={(e) => setSeqChromosome(e.target.value)} className={inputClass("seqChromosome")} />
-                        <input placeholder="Starting position (e.g. 100)" inputMode="numeric" value={seqStartPos} onChange={(e) => setSeqStartPos(e.target.value)} className={inputClass("seqStartPos")} />
+                        <input placeholder="Starting position (e.g. 100)" inputMode="numeric" value={seqStartPos} onChange={(e) => setSeqStartPos(e.target.value)} className={`${inputClass("seqStartPos")} bm-tabular font-mono`} />
                         <select value={seqStrand} onChange={(e) => setSeqStrand(e.target.value as "" | "+" | "-")} className={inputClass("seqStrand")}>
                           <option value="">Strand unknown</option>
                           <option value="+">Forward (+)</option>
@@ -849,25 +918,27 @@ function WorkspaceShell({ session }: { session: Session | null }) {
                 )}
 
                 {needsVariant && (
-                  <fieldset className="space-y-4 rounded-xl border border-slate-200 p-4">
-                    <legend className="px-2 text-sm font-semibold text-slate-900">Genetic Change (Variant)</legend>
+                  <fieldset className="space-y-4 rounded-xl border border-line bg-surface-subtle/40 p-5">
+                    <legend className="rounded bg-surface px-2 font-mono text-[0.7rem] font-semibold uppercase tracking-[0.1em] text-ink-secondary">
+                      Genetic Change (Variant)
+                    </legend>
                     <div className="flex flex-wrap gap-4">
                       {VARIANT_FORMATS.map((fmt) => (
-                        <label key={fmt.id} className="inline-flex items-center gap-2 text-sm text-slate-800">
-                          <input type="radio" name="variant_format" value={fmt.id} checked={variantFormat === fmt.id} onChange={() => { setVariantFormat(fmt.id); setErrors({}); }} className="accent-teal-700" />
+                        <label key={fmt.id} className="inline-flex cursor-pointer items-center gap-2 text-sm text-ink">
+                          <input type="radio" name="variant_format" value={fmt.id} checked={variantFormat === fmt.id} onChange={() => { setVariantFormat(fmt.id); setErrors({}); }} className="accent-brand" />
                           <span>{fmt.label}</span>
                         </label>
                       ))}
                     </div>
                     {variantFormat === "rsid" && (
                       <div className="grid gap-4 sm:grid-cols-2">
-                        <div>
-                          <label htmlFor="rsid-input" className="block text-sm font-medium text-slate-800">rsID *</label>
-                          <input id="rsid-input" value={rsid} onChange={(e) => { setRsid(e.target.value); clearError("rsid"); }} placeholder="rs121912651" spellCheck={false} className={`${inputClass("rsid")} font-mono`} />
-                          {errors.rsid && <p className="text-xs text-rose-700">Error: {errors.rsid}</p>}
+                        <div className="space-y-1.5">
+                          <label htmlFor="rsid-input" className="block text-sm font-medium text-ink">rsID *</label>
+                          <input id="rsid-input" value={rsid} onChange={(e) => { setRsid(e.target.value); clearError("rsid"); }} placeholder="rs121912651" spellCheck={false} className={`${inputClass("rsid")} bm-tabular font-mono`} />
+                          {errors.rsid && <p className="text-xs font-medium text-danger">Error: {errors.rsid}</p>}
                         </div>
-                        <div>
-                          <label htmlFor="rsid-assembly" className="block text-sm font-medium text-slate-800">Genome map version (optional)</label>
+                        <div className="space-y-1.5">
+                          <label htmlFor="rsid-assembly" className="block text-sm font-medium text-ink">Genome map version (optional)</label>
                           <select id="rsid-assembly" value={varAssembly} onChange={(e) => setVarAssembly(e.target.value)} className={inputClass("varAssembly")}>
                             <option value="">Not specified</option>
                             <option value="GRCh38">GRCh38</option>
@@ -878,13 +949,13 @@ function WorkspaceShell({ session }: { session: Session | null }) {
                     )}
                     {variantFormat === "hgvs" && (
                       <div className="grid gap-4 sm:grid-cols-2">
-                        <div>
-                          <label htmlFor="hgvs-input" className="block text-sm font-medium text-slate-800">HGVS text *</label>
-                          <input id="hgvs-input" value={hgvs} onChange={(e) => { setHgvs(e.target.value); clearError("hgvs"); }} placeholder="NC_000017.11:g.7674220C>T" spellCheck={false} className={`${inputClass("hgvs")} font-mono text-sm`} />
-                          {errors.hgvs && <p className="text-xs text-rose-700">Error: {errors.hgvs}</p>}
+                        <div className="space-y-1.5">
+                          <label htmlFor="hgvs-input" className="block text-sm font-medium text-ink">HGVS text *</label>
+                          <input id="hgvs-input" value={hgvs} onChange={(e) => { setHgvs(e.target.value); clearError("hgvs"); }} placeholder="NC_000017.11:g.7674220C>T" spellCheck={false} className={`${inputClass("hgvs")} bm-tabular font-mono`} />
+                          {errors.hgvs && <p className="text-xs font-medium text-danger">Error: {errors.hgvs}</p>}
                         </div>
-                        <div>
-                          <label htmlFor="hgvs-assembly" className="block text-sm font-medium text-slate-800">Genome map version (optional)</label>
+                        <div className="space-y-1.5">
+                          <label htmlFor="hgvs-assembly" className="block text-sm font-medium text-ink">Genome map version (optional)</label>
                           <select id="hgvs-assembly" value={varAssembly} onChange={(e) => setVarAssembly(e.target.value)} className={inputClass("varAssembly")}>
                             <option value="">Not specified</option>
                             <option value="GRCh38">GRCh38</option>
@@ -895,39 +966,39 @@ function WorkspaceShell({ session }: { session: Session | null }) {
                     )}
                     {variantFormat === "genomic" && (
                       <div className="grid gap-4 sm:grid-cols-2">
-                        <div>
-                          <label htmlFor="var-org" className="block text-sm font-medium text-slate-800">Species *</label>
+                        <div className="space-y-1.5">
+                          <label htmlFor="var-org" className="block text-sm font-medium text-ink">Species *</label>
                           <input id="var-org" value={varOrganism} onChange={(e) => { setVarOrganism(e.target.value); clearError("varOrganism"); }} className={inputClass("varOrganism")} />
-                          {errors.varOrganism && <p className="text-xs text-rose-700">Error: {errors.varOrganism}</p>}
+                          {errors.varOrganism && <p className="text-xs font-medium text-danger">Error: {errors.varOrganism}</p>}
                         </div>
-                        <div>
-                          <label htmlFor="var-assembly" className="block text-sm font-medium text-slate-800">Genome map version *</label>
+                        <div className="space-y-1.5">
+                          <label htmlFor="var-assembly" className="block text-sm font-medium text-ink">Genome map version *</label>
                           <select id="var-assembly" value={varAssembly} onChange={(e) => { setVarAssembly(e.target.value); clearError("varAssembly"); }} className={inputClass("varAssembly")}>
                             <option value="">Choose version…</option>
                             <option value="GRCh38">GRCh38</option>
                             <option value="GRCh37">GRCh37</option>
                           </select>
-                          {errors.varAssembly && <p className="text-xs text-rose-700">Error: {errors.varAssembly}</p>}
+                          {errors.varAssembly && <p className="text-xs font-medium text-danger">Error: {errors.varAssembly}</p>}
                         </div>
-                        <div>
-                          <label htmlFor="chr-input" className="block text-sm font-medium text-slate-800">Chromosome *</label>
-                          <input id="chr-input" value={chromosome} onChange={(e) => { setChromosome(e.target.value); clearError("chromosome"); }} placeholder="17" className={inputClass("chromosome")} />
-                          {errors.chromosome && <p className="text-xs text-rose-700">Error: {errors.chromosome}</p>}
+                        <div className="space-y-1.5">
+                          <label htmlFor="chr-input" className="block text-sm font-medium text-ink">Chromosome *</label>
+                          <input id="chr-input" value={chromosome} onChange={(e) => { setChromosome(e.target.value); clearError("chromosome"); }} placeholder="17" className={`${inputClass("chromosome")} font-mono`} />
+                          {errors.chromosome && <p className="text-xs font-medium text-danger">Error: {errors.chromosome}</p>}
                         </div>
-                        <div>
-                          <label htmlFor="pos-input" className="block text-sm font-medium text-slate-800">Position (starts at 1) *</label>
-                          <input id="pos-input" inputMode="numeric" value={position} onChange={(e) => { setPosition(e.target.value); clearError("position"); }} placeholder="7674220" className={inputClass("position")} />
-                          {errors.position && <p className="text-xs text-rose-700">Error: {errors.position}</p>}
+                        <div className="space-y-1.5">
+                          <label htmlFor="pos-input" className="block text-sm font-medium text-ink">Position (starts at 1) *</label>
+                          <input id="pos-input" inputMode="numeric" value={position} onChange={(e) => { setPosition(e.target.value); clearError("position"); }} placeholder="7674220" className={`${inputClass("position")} bm-tabular font-mono`} />
+                          {errors.position && <p className="text-xs font-medium text-danger">Error: {errors.position}</p>}
                         </div>
-                        <div>
-                          <label htmlFor="ref-input" className="block text-sm font-medium text-slate-800">Original letter(s) *</label>
-                          <input id="ref-input" value={refAllele} onChange={(e) => { setRefAllele(e.target.value); clearError("refAllele"); }} placeholder="C" className={`${inputClass("refAllele")} font-mono`} />
-                          {errors.refAllele && <p className="text-xs text-rose-700">Error: {errors.refAllele}</p>}
+                        <div className="space-y-1.5">
+                          <label htmlFor="ref-input" className="block text-sm font-medium text-ink">Original letter(s) *</label>
+                          <input id="ref-input" value={refAllele} onChange={(e) => { setRefAllele(e.target.value); clearError("refAllele"); }} placeholder="C" className={`${inputClass("refAllele")} bm-dna-field`} />
+                          {errors.refAllele && <p className="text-xs font-medium text-danger">Error: {errors.refAllele}</p>}
                         </div>
-                        <div>
-                          <label htmlFor="alt-input" className="block text-sm font-medium text-slate-800">New letter(s) *</label>
-                          <input id="alt-input" value={altAllele} onChange={(e) => { setAltAllele(e.target.value); clearError("altAllele"); }} placeholder="T" className={`${inputClass("altAllele")} font-mono`} />
-                          {errors.altAllele && <p className="text-xs text-rose-700">Error: {errors.altAllele}</p>}
+                        <div className="space-y-1.5">
+                          <label htmlFor="alt-input" className="block text-sm font-medium text-ink">New letter(s) *</label>
+                          <input id="alt-input" value={altAllele} onChange={(e) => { setAltAllele(e.target.value); clearError("altAllele"); }} placeholder="T" className={`${inputClass("altAllele")} bm-dna-field`} />
+                          {errors.altAllele && <p className="text-xs font-medium text-danger">Error: {errors.altAllele}</p>}
                         </div>
                       </div>
                     )}
@@ -935,8 +1006,8 @@ function WorkspaceShell({ session }: { session: Session | null }) {
                 )}
 
                 <div className="space-y-1.5">
-                  <label htmlFor="question-input" className="block text-sm font-medium text-slate-800">
-                    Research question *
+                  <label htmlFor="question-input" className="block text-sm font-medium text-ink">
+                    Research question <span aria-hidden="true" className="text-danger">*</span>
                   </label>
                   <textarea
                     id="question-input"
@@ -949,14 +1020,14 @@ function WorkspaceShell({ session }: { session: Session | null }) {
                     placeholder="What evidence exists in published studies for this sequence or change?"
                     className={inputClass("question")}
                   />
-                  {errors.question && <p className="text-xs font-medium text-rose-700">Error: {errors.question}</p>}
+                  {errors.question && <p className="text-xs font-medium text-danger">Error: {errors.question}</p>}
                 </div>
 
-                <div className="flex justify-end">
+                <div className="flex justify-end border-t border-line-subtle pt-4">
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="min-h-11 rounded-lg bg-teal-700 px-6 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-800 disabled:opacity-60"
+                    className="bm-btn-primary min-h-11 rounded-lg px-6 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {submitting ? "Submitting…" : "Run Research Analysis"}
                   </button>
@@ -965,31 +1036,47 @@ function WorkspaceShell({ session }: { session: Session | null }) {
             </section>
 
             {jobStatus && (
-              <section className="no-print rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <section className="no-print bm-card rounded-2xl p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-base font-semibold text-slate-900">Job Progress</h2>
-                    <p className="mt-0.5 text-xs text-slate-600">
-                      ID: <span className="font-mono">{jobStatus.research_id}</span> · Status:{" "}
-                      <strong className="uppercase">{jobStatus.status}</strong>
+                    <p className="font-mono text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-brand-ink">
+                      Pipeline Status
+                    </p>
+                    <h2 className="mt-0.5 text-base font-semibold tracking-tight text-ink">
+                      Job Progress
+                    </h2>
+                    <p className="mt-0.5 text-xs text-ink-muted">
+                      ID:{" "}
+                      <span className="bm-tabular rounded bg-surface-muted px-1.5 py-0.5 font-mono text-ink-secondary">
+                        {jobStatus.research_id}
+                      </span>{" "}
+                      · Status:{" "}
+                      <strong className="font-mono text-[0.7rem] uppercase text-brand-ink">
+                        {jobStatus.status}
+                      </strong>
                     </p>
                   </div>
                   {(jobStatus.status === "queued" || jobStatus.status === "running") && (
                     <button
                       type="button"
                       onClick={handleCancel}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      className="bm-btn-secondary rounded-lg px-3 py-1.5 text-xs font-medium"
                     >
                       Cancel job
                     </button>
                   )}
                 </div>
                 {events.length > 0 && (
-                  <ol className="mt-4 space-y-2 border-l-2 border-slate-200 pl-4 text-sm text-slate-700">
+                  <ol className="mt-4 space-y-2 border-l-2 border-brand-soft-border pl-4 text-sm text-ink-secondary">
                     {events.map((ev, idx) => (
                       <li key={`${idx}-${ev.created_at}`}>
-                        <span className="font-medium capitalize text-slate-900">{ev.event_type}</span>
-                        {ev.stage ? ` (${ev.stage})` : ""}: {ev.message}
+                        <span className="font-semibold capitalize text-ink">{ev.event_type}</span>
+                        {ev.stage ? (
+                          <span className="font-mono text-xs text-ink-muted"> ({ev.stage})</span>
+                        ) : (
+                          ""
+                        )}
+                        : {ev.message}
                       </li>
                     ))}
                   </ol>
@@ -1007,7 +1094,7 @@ function WorkspaceShell({ session }: { session: Session | null }) {
                       setPage("report");
                       window.scrollTo({ top: 0, behavior: "smooth" });
                     }}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    className="bm-btn-secondary rounded-lg px-3 py-1.5 text-xs font-medium"
                   >
                     Open full report view
                   </button>
