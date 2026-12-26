@@ -10,6 +10,45 @@
 :root {
   color-scheme: light dark;
 
+  /* Optical Quartz Prism Dispersion Spectrum (subtle iridescence matching colorless DNA) */
+  --bm-prism-soft: linear-gradient(
+    125deg,
+    rgba(147, 197, 253, 0.34) 0%,
+    rgba(167, 243, 208, 0.30) 24%,
+    rgba(253, 230, 138, 0.28) 48%,
+    rgba(254, 205, 211, 0.30) 74%,
+    rgba(196, 181, 253, 0.34) 100%
+  );
+  --bm-prism-strong: linear-gradient(
+    125deg,
+    rgba(147, 197, 253, 0.72) 0%,
+    rgba(167, 243, 208, 0.66) 24%,
+    rgba(253, 230, 138, 0.62) 48%,
+    rgba(254, 205, 211, 0.66) 74%,
+    rgba(196, 181, 253, 0.72) 100%
+  );
+  --bm-prism-h: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(147, 197, 253, 0.45) 18%,
+    rgba(167, 243, 208, 0.42) 38%,
+    rgba(253, 230, 138, 0.38) 56%,
+    rgba(254, 205, 211, 0.42) 74%,
+    rgba(196, 181, 253, 0.45) 88%,
+    transparent 100%
+  );
+  --bm-prism-v: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(147, 197, 253, 0.45) 20%,
+    rgba(167, 243, 208, 0.42) 42%,
+    rgba(253, 230, 138, 0.38) 62%,
+    rgba(254, 205, 211, 0.42) 80%,
+    rgba(196, 181, 253, 0.45) 92%,
+    transparent 100%
+  );
+  --bm-prism-caret-fallback: #93C5FD;
+
   /* Raw palette pairs — Light (Brightfield Glass) / Dark (Obsidian Darkfield) */
   --bm-canvas-light: #F5F6F8;
   --bm-canvas-dark: #07080B;
@@ -274,6 +313,43 @@
 }
 
 :root:has(> head > meta[name="color-scheme"][content="light"]) {
+  --bm-prism-soft: linear-gradient(
+    125deg,
+    rgba(59, 130, 246, 0.28) 0%,
+    rgba(16, 185, 129, 0.24) 24%,
+    rgba(245, 158, 11, 0.24) 48%,
+    rgba(244, 63, 94, 0.24) 74%,
+    rgba(139, 92, 246, 0.28) 100%
+  );
+  --bm-prism-strong: linear-gradient(
+    125deg,
+    rgba(59, 130, 246, 0.65) 0%,
+    rgba(16, 185, 129, 0.58) 24%,
+    rgba(245, 158, 11, 0.56) 48%,
+    rgba(244, 63, 94, 0.58) 74%,
+    rgba(139, 92, 246, 0.65) 100%
+  );
+  --bm-prism-h: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(59, 130, 246, 0.36) 18%,
+    rgba(16, 185, 129, 0.34) 38%,
+    rgba(245, 158, 11, 0.30) 56%,
+    rgba(244, 63, 94, 0.34) 74%,
+    rgba(139, 92, 246, 0.36) 88%,
+    transparent 100%
+  );
+  --bm-prism-v: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(59, 130, 246, 0.36) 20%,
+    rgba(16, 185, 129, 0.34) 42%,
+    rgba(245, 158, 11, 0.30) 62%,
+    rgba(244, 63, 94, 0.34) 80%,
+    rgba(139, 92, 246, 0.36) 92%,
+    transparent 100%
+  );
+  --bm-prism-caret-fallback: #3B82F6;
   color-scheme: light;
   --bm-ambient-img-opacity: 0.16;
   --bm-ambient-scrim: radial-gradient(ellipse 78% 74% at 50% 45%, rgba(245, 246, 248, 0.56) 0%, rgba(245, 246, 248, 0.86) 72%, rgba(245, 246, 248, 0.96) 100%);
@@ -837,6 +913,201 @@
   }
   .bm-btn-primary {
     border: 1px solid ButtonText;
+  }
+}
+
+/* =====================================================================
+ * OPTICAL PRISM DISPERSION — Cursor pipe, rounded boxes, and H/V lines
+ * Uses dual-background / mask-composite so rounded corners stay exact
+ * and NEVER sets unlayered position:relative (preserving absolute/fixed).
+ * ===================================================================== */
+
+@keyframes bm-prism-caret {
+  0%, 100% { caret-color: #93C5FD; }
+  20%      { caret-color: #A7F3D0; }
+  45%      { caret-color: #FDE68A; }
+  70%      { caret-color: #FECDD3; }
+  90%      { caret-color: #C4B5FD; }
+}
+
+@keyframes bm-prism-caret-light {
+  0%, 100% { caret-color: #2563EB; }
+  20%      { caret-color: #059669; }
+  45%      { caret-color: #D97706; }
+  70%      { caret-color: #E11D48; }
+  90%      { caret-color: #7C3AED; }
+}
+
+@keyframes bm-prism-flow {
+  0%, 100% { background-position: 0% 50%; }
+  50%      { background-position: 100% 50%; }
+}
+
+@layer base {
+  input,
+  textarea,
+  [contenteditable="true"] {
+    caret-color: var(--bm-prism-caret-fallback);
+    @media (prefers-reduced-motion: no-preference) {
+      animation: bm-prism-caret 4.2s ease-in-out infinite;
+    }
+  }
+
+  :root:has(> head > meta[name="color-scheme"][content="light"]) input,
+  :root:has(> head > meta[name="color-scheme"][content="light"]) textarea,
+  :root:has(> head > meta[name="color-scheme"][content="light"]) [contenteditable="true"] {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: bm-prism-caret-light 4.2s ease-in-out infinite;
+    }
+  }
+
+  hr {
+    border: 0;
+    block-size: 1px;
+    background-image: var(--bm-prism-h);
+  }
+}
+
+/* Top & section prism beams */
+.bm-accent-rule {
+  block-size: 1.5px;
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(147, 197, 253, 0.72) 16%,
+    rgba(167, 243, 208, 0.68) 36%,
+    rgba(253, 230, 138, 0.64) 54%,
+    rgba(254, 205, 211, 0.68) 72%,
+    rgba(196, 181, 253, 0.72) 86%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: bm-prism-flow 12s linear infinite;
+  }
+}
+
+/* Prism rounded borders on boxes, cards, liquid glass windows, inputs, and buttons */
+@layer components {
+  .bm-card,
+  .bm-card-glow,
+  .bm-liquid-glass,
+  .bm-liquid-popover,
+  .bm-liquid-pill-active,
+  .bm-btn-secondary,
+  .bm-input {
+    position: relative;
+    border-color: transparent;
+  }
+
+  fieldset {
+    border-color: rgba(147, 197, 253, 0.24);
+  }
+
+  .bm-card::after,
+  .bm-card-glow::after,
+  .bm-liquid-glass::after,
+  .bm-liquid-popover::after,
+  .bm-liquid-pill-active::after,
+  .bm-btn-secondary::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1px;
+    background: var(--bm-prism-soft);
+    background-size: 220% 220%;
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    opacity: 0.92;
+    transition: opacity 220ms ease, background 220ms ease;
+    @media (prefers-reduced-motion: no-preference) {
+      animation: bm-prism-flow 16s ease-in-out infinite;
+    }
+  }
+
+  /* Brighten prism refraction softly on hover (preserve green hover on Mode cards) */
+  .bm-card:not([class*="hover:border-bio"]):hover::after,
+  .bm-card-glow:hover::after,
+  .bm-liquid-glass:hover::after,
+  .bm-btn-secondary:hover::after {
+    background: var(--bm-prism-strong);
+    background-size: 220% 220%;
+    opacity: 1;
+  }
+
+  .bm-card[class*="hover:border-bio"]:hover {
+    border-color: var(--bm-bio-border);
+  }
+
+  .bm-card[class*="hover:border-bio"]:hover::after {
+    opacity: 0;
+  }
+
+  /* Inputs: prism border-box trick (safe on void elements like <input>!) */
+  .bm-input {
+    background:
+      linear-gradient(var(--bm-surface-subtle), var(--bm-surface-subtle)) padding-box,
+      var(--bm-prism-soft) border-box;
+    border: 1px solid transparent;
+  }
+
+  .bm-input:hover:not(:focus):not([aria-invalid="true"]),
+  .bm-input:focus {
+    background:
+      linear-gradient(var(--bm-surface), var(--bm-surface)) padding-box,
+      var(--bm-prism-strong) border-box;
+    border: 1px solid transparent;
+  }
+
+  .bm-input:focus {
+    box-shadow:
+      0 0 0 3px rgba(147, 197, 253, 0.14),
+      0 0 18px -6px rgba(196, 181, 253, 0.25);
+  }
+
+  /* Optical prism hairline on horizontal & vertical dividers */
+  .border-b,
+  .border-t,
+  .divide-y > :not(:first-child),
+  thead tr {
+    border-image-source: var(--bm-prism-h);
+    border-image-slice: 1;
+  }
+
+  .border-l,
+  .border-l-2,
+  .border-r {
+    border-image-source: var(--bm-prism-v);
+    border-image-slice: 1;
+  }
+}
+
+/* Override any position:relative conflict for fixed/absolute elements using glass classes */
+@layer utilities {
+  .absolute { position: absolute !important; }
+  .fixed { position: fixed !important; }
+  .sticky { position: sticky !important; }
+}
+
+@media print {
+  input,
+  textarea {
+    animation: none !important;
+  }
+  .bm-card::after,
+  .bm-card-glow::after,
+  .bm-liquid-glass::after,
+  .bm-liquid-popover::after,
+  .bm-btn-secondary::after {
+    display: none !important;
   }
 }
 
