@@ -114,8 +114,7 @@ export function CommandPalette({
         onClick={onClose}
         className="fixed inset-0 bg-black/65 backdrop-blur-sm"
       />
-      <div className="bm-card-glow relative z-10 w-full max-w-2xl overflow-hidden rounded-3xl">
-        <div className="bm-accent-rule w-full" aria-hidden="true" />
+      <div className="bm-liquid-popover relative z-10 w-full max-w-2xl overflow-hidden rounded-3xl">
         <div className="flex items-center gap-3.5 border-b border-line-subtle px-5 py-4.5">
           <svg className="size-5 text-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <circle cx="11" cy="11" r="7" />

@@ -86,15 +86,7 @@ export function AuthGate() {
 
       {/* Centered floating smoked-glass auth card over full-screen DNA */}
       <main className="relative z-10 mx-auto my-6 w-full max-w-md px-5">
-        <div className="overflow-hidden rounded-3xl border border-white/15 bg-[#0C0E13]/76 shadow-2xl backdrop-blur-2xl">
-          <div
-            aria-hidden="true"
-            className="h-px w-full"
-            style={{
-              background:
-                "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.65) 50%, transparent 100%)",
-            }}
-          />
+        <div className="bm-liquid-popover overflow-hidden rounded-3xl">
           <div className="p-7 sm:p-8">
             <p className="font-mono text-[0.66rem] font-semibold uppercase tracking-[0.16em] text-white/55">
               Workspace Access

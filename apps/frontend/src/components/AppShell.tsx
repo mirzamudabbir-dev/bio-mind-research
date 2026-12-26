@@ -270,10 +270,13 @@ export function AppShell({
             </button>
           )}
 
-          {/* Account & Preferences Popover (Theme toggle tucked cleanly inside!) */}
+          {/* Floating Liquid Glass Account & Preferences Popover (never pushes top bar down!) */}
           {accountOpen && (
-            <div className="bm-card-glow bm-animate-in absolute right-0 top-12 w-76 overflow-hidden rounded-2xl">
-              <div className="bm-accent-rule w-full" aria-hidden="true" />
+            <div
+              role="menu"
+              aria-label="Account and preferences"
+              className="bm-liquid-popover bm-animate-in absolute right-0 top-12 z-50 w-76 overflow-hidden rounded-3xl"
+            >
               <div className="p-4">
                 <div className="border-b border-line-subtle pb-3">
                   <div className="truncate text-sm font-semibold text-ink">
