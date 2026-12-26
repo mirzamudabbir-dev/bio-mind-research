@@ -10,22 +10,22 @@
 :root {
   color-scheme: light dark;
 
-  /* Optical Quartz Prism Dispersion Spectrum (subtle iridescence matching colorless DNA) */
+  /* Optical Quartz Prism Dispersion Spectrum (subtle at rest, richer on hover) */
   --bm-prism-soft: linear-gradient(
     125deg,
-    rgba(147, 197, 253, 0.34) 0%,
-    rgba(167, 243, 208, 0.30) 24%,
-    rgba(253, 230, 138, 0.28) 48%,
-    rgba(254, 205, 211, 0.30) 74%,
-    rgba(196, 181, 253, 0.34) 100%
+    rgba(147, 197, 253, 0.24) 0%,
+    rgba(167, 243, 208, 0.20) 24%,
+    rgba(253, 230, 138, 0.18) 48%,
+    rgba(254, 205, 211, 0.20) 74%,
+    rgba(196, 181, 253, 0.24) 100%
   );
   --bm-prism-strong: linear-gradient(
     125deg,
-    rgba(147, 197, 253, 0.72) 0%,
-    rgba(167, 243, 208, 0.66) 24%,
-    rgba(253, 230, 138, 0.62) 48%,
-    rgba(254, 205, 211, 0.66) 74%,
-    rgba(196, 181, 253, 0.72) 100%
+    rgba(147, 197, 253, 0.88) 0%,
+    rgba(167, 243, 208, 0.82) 24%,
+    rgba(253, 230, 138, 0.78) 48%,
+    rgba(254, 205, 211, 0.82) 74%,
+    rgba(196, 181, 253, 0.88) 100%
   );
   --bm-prism-h: linear-gradient(
     90deg,
@@ -315,19 +315,19 @@
 :root:has(> head > meta[name="color-scheme"][content="light"]) {
   --bm-prism-soft: linear-gradient(
     125deg,
-    rgba(59, 130, 246, 0.28) 0%,
-    rgba(16, 185, 129, 0.24) 24%,
-    rgba(245, 158, 11, 0.24) 48%,
-    rgba(244, 63, 94, 0.24) 74%,
-    rgba(139, 92, 246, 0.28) 100%
+    rgba(59, 130, 246, 0.20) 0%,
+    rgba(16, 185, 129, 0.16) 24%,
+    rgba(245, 158, 11, 0.16) 48%,
+    rgba(244, 63, 94, 0.16) 74%,
+    rgba(139, 92, 246, 0.20) 100%
   );
   --bm-prism-strong: linear-gradient(
     125deg,
-    rgba(59, 130, 246, 0.65) 0%,
-    rgba(16, 185, 129, 0.58) 24%,
-    rgba(245, 158, 11, 0.56) 48%,
-    rgba(244, 63, 94, 0.58) 74%,
-    rgba(139, 92, 246, 0.65) 100%
+    rgba(37, 99, 235, 0.85) 0%,
+    rgba(5, 150, 105, 0.78) 24%,
+    rgba(217, 119, 6, 0.76) 48%,
+    rgba(225, 29, 72, 0.78) 74%,
+    rgba(124, 58, 237, 0.85) 100%
   );
   --bm-prism-h: linear-gradient(
     90deg,
@@ -1027,8 +1027,8 @@
       linear-gradient(#fff 0 0) content-box,
       linear-gradient(#fff 0 0);
     mask-composite: exclude;
-    opacity: 0.92;
-    transition: opacity 220ms ease, background 220ms ease;
+    opacity: 0.32;
+    transition: opacity 260ms ease, background 260ms ease;
     @media (prefers-reduced-motion: no-preference) {
       animation: bm-prism-flow 16s ease-in-out infinite;
     }
@@ -1036,15 +1036,16 @@
 
   .bm-card-glow::after {
     padding: 1.5px;
-    background: var(--bm-prism-strong);
+    background: var(--bm-prism-soft);
     background-size: 220% 220%;
-    opacity: 0.92;
+    opacity: 0.36;
   }
 
-  /* Brighten prism refraction softly on hover (preserve green hover on Mode cards) */
+  /* Deepen & highlight prism refraction richly on hover (preserve green hover on Mode cards) */
   .bm-card:not([class*="hover:border-bio"]):hover::after,
   .bm-card-glow:hover::after,
   .bm-liquid-glass:hover::after,
+  .bm-liquid-popover:hover::after,
   .bm-btn-secondary:hover::after {
     background: var(--bm-prism-strong);
     background-size: 220% 220%;
