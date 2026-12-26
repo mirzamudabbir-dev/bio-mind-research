@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef } from "react";
+import { lazy, Suspense, useId, useMemo, useRef } from "react";
 import type {
   InputMode,
   JobEvent,
@@ -7,8 +7,11 @@ import type {
   ResearchStatusResponse,
   VariantFormat,
 } from "../api";
-import { DnaHelixCanvas } from "./DnaHelixCanvas";
 import { ReportView } from "./ReportView";
+
+const RealDna3D = lazy(() =>
+  import("./RealDna3D").then((m) => ({ default: m.RealDna3D })),
+);
 
 const MODES: Array<{ id: InputMode; label: string; help: string; code: string }> = [
   { id: "sequence", label: "DNA Sequence", help: "Plain letters or FASTA text", code: "SEQ" },
@@ -854,8 +857,16 @@ export function WorkbenchPanel(props: WorkbenchPanelProps) {
             ) : (
               <div className="mt-3 space-y-3">
                 {jobActive && (
-                  <div className="h-24 overflow-hidden rounded-xl border border-line-subtle bg-[#060A12]">
-                    <DnaHelixCanvas variant="mini" tilt={1.32} pairs={16} speed={1.6} particles={false} />
+                  <div className="relative h-28 overflow-hidden rounded-xl border border-line bg-[#04070D]">
+                    <img
+                      src="/dna-studio.jpg"
+                      alt=""
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-50"
+                    />
+                    <Suspense fallback={null}>
+                      <RealDna3D mode="mini" interactive={false} tiltZ={1.2} distance={54} speed={1.5} particles={false} />
+                    </Suspense>
                   </div>
                 )}
 

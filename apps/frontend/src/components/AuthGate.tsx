@@ -1,11 +1,15 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { supabase } from "../supabase";
 import { BrandMark } from "./BrandMark";
-import { DnaHelixCanvas } from "./DnaHelixCanvas";
 import { ThemeToggle } from "./ThemeToggle";
+
+const RealDna3D = lazy(() =>
+  import("./RealDna3D").then((m) => ({ default: m.RealDna3D })),
+);
 
 export function AuthGate() {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [visualMode, setVisualMode] = useState<"3d" | "studio">("studio");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -58,20 +62,52 @@ export function AuthGate() {
 
   return (
     <div className="grid min-h-dvh bg-canvas lg:grid-cols-12">
-      {/* Left cinematic 3D DNA showcase */}
-      <aside className="relative hidden overflow-hidden bg-[#050911] text-[#EDF3FB] lg:col-span-7 lg:flex lg:flex-col lg:justify-between">
+      {/* Left: Photorealistic DNA sculpture + interactive PDB:1BNA 3D WebGL toggle */}
+      <aside className="relative hidden overflow-hidden bg-[#04070D] text-[#EDF3FB] lg:col-span-7 lg:flex lg:flex-col lg:justify-between">
+        {/* Background studio macro render */}
+        <img
+          src="/dna-studio.jpg"
+          alt=""
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${
+            visualMode === "studio" ? "opacity-95" : "opacity-15"
+          }`}
+        />
+
+        {/* Interactive real X-ray crystal 3D model */}
+        {visualMode === "3d" && (
+          <div className="absolute inset-0">
+            <Suspense
+              fallback={
+                <img
+                  src="/dna-studio.jpg"
+                  alt=""
+                  className="h-full w-full object-cover opacity-80"
+                />
+              }
+            >
+              <RealDna3D
+                mode="hero"
+                interactive
+                paused={paused}
+                tiltZ={-0.36}
+                distance={42}
+                speed={0.85}
+                particles
+              />
+            </Suspense>
+          </div>
+        )}
+
+        {/* Legibility gradient at bottom/top */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
           style={{
-            backgroundImage:
-              "radial-gradient(ellipse 60% 55% at 45% 48%, rgba(34,211,238,0.18), transparent 65%), radial-gradient(ellipse 45% 40% at 85% 20%, rgba(129,140,248,0.14), transparent 65%), radial-gradient(ellipse 45% 45% at 18% 85%, rgba(52,211,153,0.12), transparent 65%)",
+            background:
+              "linear-gradient(180deg, rgba(4,7,13,0.72) 0%, rgba(4,7,13,0.08) 38%, rgba(4,7,13,0.18) 62%, rgba(4,7,13,0.92) 100%)",
           }}
         />
-        <div className="bm-grid-bg pointer-events-none absolute inset-0 opacity-40" aria-hidden="true" />
-        <div className="pointer-events-none absolute inset-0">
-          <DnaHelixCanvas variant="hero" tilt={-0.24} pairs={28} speed={0.78} paused={paused} />
-        </div>
 
         <div className="relative z-10 flex items-center justify-between px-10 py-8">
           <div className="flex items-center gap-3">
@@ -85,29 +121,59 @@ export function AuthGate() {
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setPaused((p) => !p)}
-            className="cursor-pointer rounded-full border border-white/15 bg-white/5 px-3 py-1 font-mono text-[0.65rem] uppercase tracking-[0.1em] text-white/75 backdrop-blur-md transition hover:border-[#22D3EE]/50 hover:text-white"
-          >
-            {paused ? "Play helix" : "Pause helix"}
-          </button>
+
+          <div className="flex items-center gap-2">
+            <div className="flex rounded-full border border-white/15 bg-black/50 p-1 backdrop-blur-md">
+              <button
+                type="button"
+                onClick={() => setVisualMode("studio")}
+                className={`cursor-pointer rounded-full px-3 py-1 font-mono text-[0.62rem] uppercase tracking-[0.1em] transition ${
+                  visualMode === "studio"
+                    ? "bg-[#22D3EE] text-[#041A22] font-semibold"
+                    : "text-white/75 hover:text-white"
+                }`}
+              >
+                Studio Macro
+              </button>
+              <button
+                type="button"
+                onClick={() => setVisualMode("3d")}
+                className={`cursor-pointer rounded-full px-3 py-1 font-mono text-[0.62rem] uppercase tracking-[0.1em] transition ${
+                  visualMode === "3d"
+                    ? "bg-[#22D3EE] text-[#041A22] font-semibold"
+                    : "text-white/75 hover:text-white"
+                }`}
+              >
+                3D PDB:1BNA
+              </button>
+            </div>
+            {visualMode === "3d" && (
+              <button
+                type="button"
+                onClick={() => setPaused((p) => !p)}
+                className="cursor-pointer rounded-full border border-white/15 bg-black/50 px-3 py-1.5 font-mono text-[0.62rem] uppercase tracking-[0.1em] text-white/80 backdrop-blur-md transition hover:border-[#22D3EE]/50 hover:text-white"
+              >
+                {paused ? "Play" : "Pause"}
+              </button>
+            )}
+          </div>
         </div>
 
-        <div className="relative z-10 max-w-xl px-10 pb-12">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#34D399]/35 bg-[#06201A]/70 px-3 py-1 font-mono text-[0.68rem] uppercase tracking-[0.12em] text-[#6EE7B7] backdrop-blur-md">
-            <span className="size-1.5 rounded-full bg-[#34D399]" aria-hidden="true" />
-            Source-Attributed Research Engine
-          </div>
-          <h1 className="bm-display mt-5 text-4xl font-bold leading-[1.08] tracking-[-0.03em] text-white xl:text-5xl">
+        <div className="relative z-10 max-w-xl px-10 pb-10">
+          {visualMode === "3d" && (
+            <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#22D3EE]/35 bg-black/55 px-3 py-1 font-mono text-[0.64rem] uppercase tracking-[0.12em] text-[#67E8F9] backdrop-blur-md">
+              Drag to rotate real B-DNA crystal structure (486 atoms · 1.9 Å)
+            </p>
+          )}
+          <h1 className="bm-display text-4xl font-bold leading-[1.06] tracking-[-0.03em] text-white xl:text-5xl">
             Decode DNA sequences with verifiable evidence.
           </h1>
-          <p className="mt-4 text-sm leading-relaxed text-[#B5C5D9] xl:text-base">
-            Combine sequence analysis, explicit assembly-validated variants, and hybrid scientific
-            literature retrieval inside one collaborative lab workspace.
+          <p className="mt-3 text-sm leading-relaxed text-[#C2D1E3] xl:text-base">
+            Assembly-validated variants, DNABERT-2 sequence analysis, and source-attributed
+            literature synthesis inside one spatial workspace.
           </p>
 
-          <div className="mt-8 grid grid-cols-3 gap-3">
+          <div className="mt-6 grid grid-cols-3 gap-3">
             {[
               { label: "Assemblies", value: "GRCh37 / 38", note: "Explicit required" },
               { label: "Retrieval", value: "Dense + FTS", note: "RRF & Reranker" },
@@ -115,20 +181,20 @@ export function AuthGate() {
             ].map((stat) => (
               <div
                 key={stat.label}
-                className="rounded-xl border border-white/12 bg-[#08101D]/75 p-3.5 backdrop-blur-md"
+                className="rounded-xl border border-white/12 bg-black/50 p-3 backdrop-blur-md"
               >
-                <div className="font-mono text-[0.62rem] uppercase tracking-[0.12em] text-[#8297B2]">
+                <div className="font-mono text-[0.6rem] uppercase tracking-[0.12em] text-[#8FA4BE]">
                   {stat.label}
                 </div>
                 <div className="mt-1 font-mono text-sm font-semibold text-white">{stat.value}</div>
-                <div className="mt-0.5 text-[0.7rem] text-[#67E8F9]">{stat.note}</div>
+                <div className="mt-0.5 text-[0.68rem] text-[#67E8F9]">{stat.note}</div>
               </div>
             ))}
           </div>
         </div>
       </aside>
 
-      {/* Right auth surface */}
+      {/* Right: Auth Surface */}
       <main className="relative flex flex-col justify-between px-5 py-8 sm:px-10 lg:col-span-5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5 lg:hidden">
@@ -143,7 +209,7 @@ export function AuthGate() {
         </div>
 
         <div className="mx-auto my-8 w-full max-w-md">
-          <div className="bm-card-glow overflow-hidden rounded-2xl">
+          <div className="bm-card-glow overflow-hidden rounded-3xl">
             <div className="bm-accent-rule w-full" aria-hidden="true" />
             <div className="p-7 sm:p-8">
               <p className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-brand-ink">
@@ -272,7 +338,7 @@ export function AuthGate() {
           </div>
         </div>
 
-        <p className="text-center font-mono text-[0.68rem] uppercase tracking-[0.1em] text-ink-muted">
+        <p className="text-center font-mono text-[0.66rem] uppercase tracking-[0.1em] text-ink-muted">
           Research-support platform only · Not a clinical diagnostic tool
         </p>
       </main>

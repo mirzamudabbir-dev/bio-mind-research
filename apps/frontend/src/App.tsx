@@ -23,6 +23,7 @@ import {
 } from "./api";
 import { AppShell } from "./components/AppShell";
 import { AuthGate } from "./components/AuthGate";
+import { CommandPalette } from "./components/CommandPalette";
 import { DnaSplash } from "./components/DnaSplash";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { KnowledgeBasePanel } from "./components/KnowledgeBasePanel";
@@ -150,6 +151,18 @@ function WorkspaceShell({
   const [reportLoading, setReportLoading] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    const onShortcut = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+  }, []);
 
   const firstErrorRef = useRef<HTMLDivElement | null>(null);
   const needsSequence = mode === "sequence" || mode === "combined";
@@ -498,6 +511,23 @@ function WorkspaceShell({
   const displayName = profile?.display_name || session?.user.email?.split("@")[0] || "Researcher";
 
   return (
+    <>
+    <CommandPalette
+      open={paletteOpen}
+      onClose={() => setPaletteOpen(false)}
+      onNavigate={(next, reportId) => {
+        if (next === "report" && reportId) handleOpenSavedReport(reportId);
+        else navigate(next);
+      }}
+      onStartMode={(m) => {
+        setMode(m);
+        setErrors({});
+        navigate("research");
+      }}
+      onReplayIntro={onReplayIntro}
+      onSignOut={() => supabase?.auth.signOut()}
+      recentRuns={history}
+    />
     <AppShell
       page={page}
       reportReturnPage={reportReturnPage}
@@ -513,6 +543,7 @@ function WorkspaceShell({
       onSaveProfile={handleSaveProfile}
       onSignOut={() => supabase?.auth.signOut()}
       onReplayIntro={onReplayIntro}
+      onOpenPalette={() => setPaletteOpen(true)}
       hasActiveReport={Boolean(report)}
     >
       <div aria-live="polite" className="visually-hidden">
@@ -728,5 +759,6 @@ function WorkspaceShell({
         />
       )}
     </AppShell>
+    </>
   );
 }
