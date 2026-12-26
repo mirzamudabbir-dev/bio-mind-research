@@ -611,7 +611,7 @@ function WorkspaceShell({ session }: { session: Session | null }) {
 
         {page === "report" && (
           <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="no-print flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={() => setPage(reportReturnPage)}
@@ -658,7 +658,7 @@ function WorkspaceShell({ session }: { session: Session | null }) {
             {report && <ReportView envelope={report} />}
 
             {jobStatus && (
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <section className="no-print rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="text-base font-semibold text-slate-900">Run Details & Progress</h2>
@@ -694,7 +694,7 @@ function WorkspaceShell({ session }: { session: Session | null }) {
 
         {page === "research" && (
           <>
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+            <section className="no-print rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 id={formTitleId} className="text-lg font-semibold text-slate-900">
                   Start a Research Run
@@ -965,7 +965,7 @@ function WorkspaceShell({ session }: { session: Session | null }) {
             </section>
 
             {jobStatus && (
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <section className="no-print rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="text-base font-semibold text-slate-900">Job Progress</h2>
@@ -999,7 +999,7 @@ function WorkspaceShell({ session }: { session: Session | null }) {
 
             {report && (
               <div className="space-y-3">
-                <div className="flex justify-end">
+                <div className="no-print flex justify-end">
                   <button
                     type="button"
                     onClick={() => {

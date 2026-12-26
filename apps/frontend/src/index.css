@@ -1,16 +1,247 @@
 @import "tailwindcss";
 
+/*
+ * BioMind Design System — Research & Enterprise Base
+ * Palette: Porcelain Lab Paper + Deep Scientific Indigo + Mineral Viridian
+ * Typography: IBM Plex Sans (UI) / Source Serif 4 (Reports) / IBM Plex Mono (Genomics & Metrics)
+ */
+
+@theme {
+  /* Typography */
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Source Serif 4", ui-serif, Georgia, Cambria, "Times New Roman", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Surface & Canvas Tokens */
+  --color-canvas: #F4F6F9;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F8FAFC;
+  --color-surface-muted: #EDF1F6;
+
+  /* Ink / Text Tokens (all >= 5.7:1 on canvas & surface) */
+  --color-ink: #101824;
+  --color-ink-secondary: #334155;
+  --color-ink-muted: #526277;
+
+  /* Architectural Border Tokens */
+  --color-line: #D7DFE9;
+  --color-line-subtle: #E6ECF2;
+  --color-line-input: #8594A8;
+  --color-line-input-hover: #5D7089;
+
+  /* Brand Primary — Deep Scientific Indigo */
+  --color-brand: #173C6A;
+  --color-brand-hover: #0F2B4E;
+  --color-brand-active: #0B203B;
+  --color-brand-soft: #EAF0F7;
+  --color-brand-soft-border: #C3D4E8;
+  --color-brand-ink: #123258;
+
+  /* Bio-Signal Secondary — Mineral Viridian (verified genomic facts & scientific accents) */
+  --color-bio: #0E6B5C;
+  --color-bio-soft: #E9F5F2;
+  --color-bio-border: #B6DED5;
+  --color-bio-ink: #0B5345;
+
+  /* Semantic Status Tokens */
+  --color-verified: #0B5345;
+  --color-verified-soft: #E9F5F2;
+  --color-verified-border: #B6DED5;
+
+  --color-warning: #7A4500;
+  --color-warning-soft: #FDF4E3;
+  --color-warning-border: #E9CD95;
+
+  --color-danger: #8A1C2B;
+  --color-danger-soft: #FBECEF;
+  --color-danger-border: #E8B9C1;
+
+  /* Nucleotide Palette (reserved for future sequence viewers & tracks) */
+  --color-nt-a: #0E6B5C;
+  --color-nt-c: #173C6A;
+  --color-nt-g: #945B0A;
+  --color-nt-t: #8A1C2B;
+
+  /* Layered Enterprise Shadows */
+  --shadow-card: 0 1px 2px rgba(16, 24, 36, 0.04), 0 4px 16px -4px rgba(16, 24, 36, 0.06);
+  --shadow-elevated: 0 2px 6px rgba(16, 24, 36, 0.05), 0 14px 36px -10px rgba(16, 24, 36, 0.12);
+  --shadow-button: 0 1px 2px rgba(15, 43, 78, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+:root {
+  color-scheme: light;
+  --bm-accent-bar: linear-gradient(90deg, #0F2B4E 0%, #173C6A 56%, #0E6B5C 100%);
+  --bm-selection-bg: #DCE8F6;
+  --bm-selection-ink: #0F2B4E;
+  --bm-scrollbar-thumb: #8594A8;
+  --bm-scrollbar-track: #E8EDF3;
+}
+
 @layer base {
+  html {
+    font-family: var(--font-sans);
+    font-size-adjust: from-font;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    scrollbar-color: var(--bm-scrollbar-thumb) var(--bm-scrollbar-track);
+  }
+
   body {
-    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    text-align: start;
+    accent-color: var(--color-brand);
+    background-color: var(--color-canvas);
+    background-image:
+      radial-gradient(ellipse 90% 50% at 50% -10%, rgba(23, 60, 106, 0.065), transparent 65%),
+      radial-gradient(ellipse 60% 40% at 92% 0%, rgba(14, 107, 92, 0.045), transparent 60%);
+    background-repeat: no-repeat;
+    min-block-size: 100dvh;
+  }
+
+  h1,
+  h2,
+  h3,
+  th {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  code,
+  kbd,
+  samp,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono);
+    font-size-adjust: from-font;
+    font-variant-ligatures: none;
+  }
+
+  textarea {
+    resize: vertical;
+  }
+
+  ::selection {
+    background-color: var(--bm-selection-bg);
+    color: var(--bm-selection-ink);
   }
 
   :focus-visible {
-    outline: 2px solid #0f766e;
+    outline: 2px solid var(--color-brand);
     outline-offset: 2px;
+    border-radius: 0.25rem;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #6B7C93;
+  }
+
+  input[type="file"]::file-selector-button {
+    cursor: pointer;
+    border: 1px solid var(--color-line);
+    border-radius: 0.5rem;
+    background-color: var(--color-surface-subtle);
+    color: var(--color-ink-secondary);
+    font-weight: 500;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  }
+
+  input[type="file"]::file-selector-button:hover {
+    background-color: var(--color-surface-muted);
+    border-color: var(--color-line-input);
+    color: var(--color-ink);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
   }
 }
 
+/* Precision scientific grid backdrop (subtle, zero visual noise) */
+.bm-grid-backdrop {
+  background-image:
+    linear-gradient(to right, rgba(23, 60, 106, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(23, 60, 106, 0.032) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Signature hairline top accent bar */
+.bm-accent-rule {
+  background-image: var(--bm-accent-bar);
+  block-size: 3px;
+}
+
+/* Frosted enterprise masthead */
+.bm-masthead {
+  background-color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* Elevated research card surface */
+.bm-card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-line);
+  box-shadow: var(--shadow-card);
+}
+
+/* Primary action button sheen */
+.bm-btn-primary {
+  background-color: var(--color-brand);
+  color: #FFFFFF;
+  box-shadow: var(--shadow-button);
+  transition: background-color 140ms ease, box-shadow 140ms ease, transform 100ms ease;
+}
+
+.bm-btn-primary:hover:not(:disabled) {
+  background-color: var(--color-brand-hover);
+}
+
+.bm-btn-primary:active:not(:disabled) {
+  background-color: var(--color-brand-active);
+  transform: translateY(0.5px);
+}
+
+/* Secondary architectural button */
+.bm-btn-secondary {
+  background-color: var(--color-surface);
+  color: var(--color-ink-secondary);
+  border: 1px solid var(--color-line);
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.bm-btn-secondary:hover:not(:disabled) {
+  background-color: var(--color-surface-subtle);
+  border-color: var(--color-line-input);
+  color: var(--color-ink);
+}
+
+/* Precision numeric & genomic formatting */
+.bm-tabular {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.bm-dna-field {
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+  letter-spacing: 0.03em;
+  line-height: 1.65;
+}
+
+/* Editorial serif heading / report prose */
+.bm-serif-display {
+  font-family: var(--font-serif);
+  font-optical-sizing: auto;
+  font-size-adjust: from-font;
+}
+
+/* Accessible visually-hidden live region */
 .visually-hidden:where(:not(:focus-within, :active)) {
   position: absolute !important;
   clip-path: inset(50%) !important;
@@ -21,4 +252,82 @@
   padding: 0 !important;
   border: 0 !important;
   white-space: nowrap !important;
+}
+
+/* Fallback radio styling where accent-color is unsupported */
+@supports not (accent-color: #173C6A) {
+  input[type="radio"] {
+    appearance: none;
+    inline-size: 1rem;
+    block-size: 1rem;
+    border: 2px solid var(--color-line-input);
+    border-radius: 9999px;
+    background-color: var(--color-surface);
+    vertical-align: middle;
+  }
+
+  input[type="radio"]:checked {
+    border-color: var(--color-brand);
+    background: radial-gradient(circle, var(--color-brand) 42%, var(--color-surface) 46%);
+  }
+}
+
+/* Forced Colors (Windows High Contrast) safeguards */
+@media (forced-colors: active) {
+  .bm-card,
+  .bm-masthead {
+    border: 1px solid CanvasText;
+  }
+
+  .bm-accent-rule {
+    background-image: none;
+    background-color: Highlight;
+  }
+
+  .bm-btn-primary {
+    border: 1px solid ButtonText;
+  }
+}
+
+/* Clean academic print / Save-as-PDF layout */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  html,
+  body {
+    background: #FFFFFF !important;
+    background-image: none !important;
+    color: #101824 !important;
+    font-size: 10.5pt;
+  }
+
+  header,
+  nav,
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  section,
+  aside,
+  article > div {
+    box-shadow: none !important;
+    border-color: #CBD5E1 !important;
+  }
+
+  .break-inside-avoid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  table {
+    font-size: 9pt;
+  }
 }
