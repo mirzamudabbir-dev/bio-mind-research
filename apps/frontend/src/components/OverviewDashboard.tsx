@@ -48,9 +48,8 @@ export function OverviewDashboard({
 
   return (
     <div className="bm-animate-in space-y-6">
-      {/* Wide Editorial Hero — single primary CTA, honorific glued to name */}
+      {/* Wide Editorial Hero — single primary CTA, full 4-sided prism rim, honorific glued to name */}
       <section className="bm-card-glow overflow-hidden rounded-3xl">
-        <div className="bm-accent-rule w-full" aria-hidden="true" />
         <div className="relative grid items-center gap-6 p-6 sm:p-9 lg:grid-cols-12">
           <div className="relative z-10 space-y-4 lg:col-span-7">
             <h1 className="bm-display text-3xl font-bold leading-[1.12] tracking-[-0.03em] text-ink sm:text-4xl xl:text-[2.75rem]">

@@ -1013,7 +1013,8 @@
     content: "";
     pointer-events: none;
     position: absolute;
-    inset: -1px;
+    inset: 0;
+    z-index: 1;
     border-radius: inherit;
     padding: 1px;
     background: var(--bm-prism-soft);
@@ -1031,6 +1032,13 @@
     @media (prefers-reduced-motion: no-preference) {
       animation: bm-prism-flow 16s ease-in-out infinite;
     }
+  }
+
+  .bm-card-glow::after {
+    padding: 1.5px;
+    background: var(--bm-prism-strong);
+    background-size: 220% 220%;
+    opacity: 0.92;
   }
 
   /* Brighten prism refraction softly on hover (preserve green hover on Mode cards) */
