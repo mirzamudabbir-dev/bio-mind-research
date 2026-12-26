@@ -1,0 +1,133 @@
+# BioMind — Status, MVP Scope & Next-Step Plan
+
+A plain-language roadmap mapping what is **done**, what is **left**, what is **already enough for a strong MVP**, and what features are **worth building next**.
+
+> **Precedence:** Follows `AGENTS.md` → `docs/ANTIGRAVITY_BUILD_GUIDE.md` → `docs/BioMind_Implementation_and_Validation_Addendum.docx` → `docs/BioMind_Major_Project.pdf` (historical vision only).
+> **Research use only:** BioMind is a research-support platform, not a clinical diagnostic tool.
+> **Final Goal (Non-Negotiable):** Build **everything** in this plan — not a single feature left out — including fine-tuning (`DNABERT-2`, `Qwen3-0.6B`), full bioinformatics integrations, rigorous evaluation, and a proper research-grade application.
+
+---
+
+## 1. Live System Snapshot
+
+- **Web app:** https://biomind-lab.pages.dev *(Cloudflare Pages, auto-deploys from `main`)*
+- **Edge gateway:** https://biomind-edge-gateway.mirzamudabbir04.workers.dev *(Cloudflare Worker — routing, auth header forwarding, CORS, queue guard)*
+- **API (CPU, scale-to-0):** https://mirzamudabbir-dev--biomind-app-api.us-east.modal.run *(Modal.com)*
+- **AI worker (T4 GPU, scale-to-0):** Modal `biomind-app` → `run_gpu_worker_drain` *(wakes on demand, exits back to \$0/sec idle, max 2 containers)*
+- **Model cache:** Modal Volume `biomind-model-cache` *(~4 GB, ~\$0.35/month)*
+- **Database & Auth:** Supabase PostgreSQL 17 + `pgvector` + FTS + Auth *(25 tables, all RLS-enabled, 0 unindexed FKs, 417 indexed chunks)*
+- **Storage & Queue:** Cloudflare R2 (`biomind-docs`) + Cloudflare Queues (`research-jobs` + DLQ)
+- **GitHub:** https://github.com/mirzamudabbir-dev/bio-mind-research *(latest pushed commit: `dcd5314`)*
+- **Removed / forbidden:** **No Redis. No Celery.**
+
+---
+
+## 2. Completed
+
+### Core engineering (Phases 0–7)
+- [x] **Phase 0 — Preserve & pin baseline:** Preserved local prototype & `models/dnabert2-mps` snapshot, pinned all 4 model SHAs (`DNABERT-2-117M`, `Qwen3-0.6B`, `BGE-small-en-v1.5`, `BGE-reranker-base`), replaced deprecated `fitz` with `pymupdf`, added `pytest` setup and `.env.example`.
+- [x] **Phase 1 — Input validation:** Typed Pydantic v2 schemas for raw/FASTA DNA sequences, genetic variants (`rsID`, `HGVS`, genomic coordinates with **mandatory** `GRCh37`/`GRCh38`), and combined sequence + variant requests.
+- [x] **Phase 2 — Persistent hybrid RAG:** Cloudflare R2 file storage, PyMuPDF/lxml parsing, section-aware chunking, `BGE-small-en-v1.5` (384-dim text vectors), PostgreSQL `pgvector` + Full-Text Search + Python RRF + `BGE-reranker-base`, idempotent ingestion.
+- [x] **Phase 3 — Genomic services:** `DNABERT-2` wrapper (token-aware windows, exact 1-based positions, masked mean pooling, 768-dim DNA vectors kept separate from text vectors), NCBI BLASTn adapter (XML parsing, retries, uncertainty states), Ensembl VEP/annotation adapter (explicit `GRCh37`/`GRCh38`, conflict flags).
+- [x] **Phase 4 — LangGraph workflow:** Typed state, conditional/parallel sequence & variant routing, deterministic `evidence_verification` node before generation, `Qwen3-0.6B` structured report (facts, computed results, literature findings, interpretation, uncertainty/limitations), PostgreSQL checkpointing.
+- [x] **Phase 5 — Async architecture:** FastAPI (`/api/v1/*`), Cloudflare Queues (`http_pull` + DLQ), Python pull-consumer worker (`drain_queue_once()` + local loop), atomic idempotent job claim/complete/fail in Postgres, duplicate-delivery/retry tests.
+- [x] **Phase 6 — Web app UI:** React + Vite + TypeScript + Tailwind CSS with all 3 input modes, inline validation, live job polling, and structured report viewer with citations.
+- [x] **Phase 7 — Evaluation, Docker & CI:** Pure-Python RAG metrics (`Recall@K`, `Precision@K`, `MRR`, `nDCG@K`, `citation_correctness`), `scripts/evaluate_rag.py` (offline + live tested against Supabase), `docker/Dockerfile.api`, `docker/Dockerfile.worker`, `docker/docker-compose.yml`, `.github/workflows/ci.yml` (with Redis/Celery dependency guard), clean `README.md`.
+
+### Product features added beyond base spec
+- [x] **User accounts & profiles:** Supabase Auth email/password sign-in/sign-up (email confirmation disabled for testing), editable display name & institution.
+- [x] **Saved research history:** **My Research** tab with **Open report** and **Reuse inputs**.
+- [x] **Team collaboration:** **Projects** tab with `owner` / `editor` / `viewer` roles and email invites (pending invites auto-link on signup).
+- [x] **Web document uploads:** **Knowledge Base** tab supporting `.pdf`, `.xml`, `.txt`, and `.md` (up to 20 MB) → R2 → Queue → Worker → scoped searchable chunks (`paper1.pdf`–`paper3.pdf` stay shared; `Genomic_Data_101.pdf` indexed privately with 241 chunks).
+- [x] **Database security hardening (`0005`):** RLS enabled on LangGraph checkpoint tables; RPC execute revoked on sign-up trigger function.
+- [x] **Low-RAM 8 GB laptop mode (`BIOMIND_LOW_RAM=true`):** Validated 5/5 multi-query benchmark on M1 Air (unload + cache clear after each model call).
+- [x] **Cloud deployment:** Cloudflare Pages (`biomind-lab.pages.dev`), Cloudflare Worker (`biomind-edge-gateway` with Auth forwarding, CORS, and double-queue guard), and Modal.com scale-to-0 CPU API + T4 GPU worker with pre-cached models.
+- [x] **Automated tests:** 82 unit tests passing + 4 slow model smoke tests passing + clean frontend build.
+
+---
+
+## 3. MVP-Enough Checklist
+
+BioMind is **already MVP-complete** for a live demo, major project submission, or team testing — with just **one** quick live check left to confirm end-to-end on the cloud:
+
+| Check | Status |
+| --- | --- |
+| Users can sign up, sign in, and edit their profile online | Ready (live) |
+| Users can create team projects and invite teammates by email | Ready (live) |
+| Users can upload `.pdf`/`.xml`/`.txt`/`.md` papers into their private/team Knowledge Base | Ready (verified locally; verify once on live cloud) |
+| Users can submit sequence, variant, and combined research jobs and view structured, cited reports | Ready (verified locally; verify once on live Modal T4) |
+| Worker handles duplicate deliveries, retries, DLQ, and scales back to \$0 idle | Ready |
+| Scientific safety: explicit genome assembly, no invented annotations, uncertainty reported | Ready |
+| Public GitHub repo with CI, Dockerfiles, tests, and zero committed secrets | Ready |
+
+**One thing to do before calling MVP 100% signed off:**
+- [ ] Run **1 real DNA sequence**, **1 real variant (`rs121912651`)**, and **1 small `.txt`/`.pdf` upload** on **https://biomind-lab.pages.dev** to confirm Modal T4 spins up, completes, stores results in Supabase, and scales back to `0`.
+
+---
+
+## 4. Remaining (Not Built Yet)
+
+### A. Engineering gaps from Build Guide & Addendum
+- **Extra variant/gene database adapters:**
+  - Dedicated **ClinVar** adapter (clinical submissions, review status/stars, conflicting interpretations).
+  - Dedicated **gnomAD** adapter (population allele frequencies).
+  - Dedicated **dbSNP** adapter (canonical rsID lookup/metadata).
+  - Dedicated **GTEx** adapter (tissue-specific gene expression).
+- **Standalone API endpoints (Section 10 of Build Guide):**
+  - `POST /api/v1/sequences/analyze` & `GET /api/v1/sequences/{analysis_id}`
+  - `POST /api/v1/variants/annotate` & `GET /api/v1/variants/{identifier}`
+  - `GET /api/v1/files/{file_id}` (and `POST /api/v1/files/upload-url` currently returns `501` because direct upload uses `POST /api/v1/literature/ingest`)
+- **Live literature search on Modal CPU API:** `GET /api/v1/literature/search` is currently disabled (`embedder=None`) on the lightweight 512 MB API container to avoid pulling PyTorch into it.
+- **Batch bioinformatics input:** `.vcf` file upload and parsing (`cyvcf2`) plus BioPython helper utilities.
+- **Storage & DB polish:**
+  - Save generated report JSON/PDF exports to Cloudflare R2 (`report_r2_key`) with short-lived signed download URLs.
+  - `model_predictions` table (only needed once fine-tuned prediction heads exist).
+  - SQLAlchemy 2 + Alembic (optional — current raw SQL `migrations/0001`–`0005` with `psycopg` already works cleanly).
+- **Deeper Phase 7 evaluation & observability:**
+  - Larger curated, gene/variant-specific RAG benchmark (beyond the 3-query sample fixture).
+  - Live **Qwen citation-correctness** evaluation (checking generated citations, not fixture IDs).
+  - Modal T4 benchmark logging cold start, queue wait, API latency, GPU VRAM, and error rate across repeated/long queries.
+  - **MLflow** experiment tracking.
+  - Confirm first green run of `.github/workflows/ci.yml` on GitHub.
+
+### B. Long-term research vision from Original PDF (explicitly future scope)
+- **Fine-tuning `DNABERT-2`:** task-specific classification head + LoRA, evaluated on a benchmark such as **GUE** (AUROC, AUPRC, F1, MCC, calibration).
+- **Fine-tuning `Qwen3-0.6B`:** LoRA on structured variant-evidence records, comparing `base`, `fine-tuned`, `base + RAG`, and `fine-tuned + RAG`.
+- **Cross-modal DNA ↔ text fusion** (explicitly out of scope until trained and evaluated).
+- **Larger biological models:** **Nucleotide Transformer 500M** comparison and **AlphaGenome** long-context regulatory predictions.
+- **Human-in-the-loop review** workflow and richer contradiction/evidence comparison tables in the UI.
+- **Expanded curated scientific corpus:** bulk ingestion of open-access PubMed/PMC papers targeting specific genes/diseases.
+
+---
+
+## 5. Recommended Next Features (Prioritized)
+
+### Tier 1 — High impact, low effort *(do these first)*
+1. **Verify live Modal T4 end-to-end** — Run 1 sequence, 1 variant, and 1 upload on `biomind-lab.pages.dev` and confirm GitHub Actions CI is green. *(Effort: ~15 min)*
+2. **Add ClinVar + gnomAD adapters** — Huge scientific upgrade for variant reports: real clinical submission counts, review stars, conflicts, and population allele frequencies with exact source versions. *(Effort: medium-low)*
+3. **Add `DELETE` & download controls in UI** — Let project owners remove uploaded documents, remove team members, and download saved reports as Markdown/PDF (stored in R2). *(Effort: low)*
+4. **Domain-specific RAG benchmark (15–30 labeled questions)** — Grounded in real papers (including `Genomic_Data_101.pdf` + 1–2 gene-specific open-access papers) + live Qwen citation verification. *(Effort: low-medium)*
+
+### Tier 2 — Strong academic / product upgrades *(pick as time allows)*
+5. **Direct PubMed / Europe PMC paper importer** — Paste a PMID/DOI (or search keywords) in the **Knowledge Base** tab to pull open-access papers automatically instead of uploading PDFs one by one.
+6. **Enable live `GET /api/v1/literature/search` on Modal** — Expose a lightweight search function (or CPU ONNX embedder) so users can search their Knowledge Base directly inside the web app.
+7. **Live T4 performance & cost dashboard script** — Log cold start, inference time per stage, VRAM, and estimated cost per query against the \$30/month Modal credit.
+8. **Standalone `/sequences/analyze` and `/variants/annotate` endpoints** — Matches the full Section 10 API contract for scripts or external integrations.
+
+### Tier 3 — Stretch / research thesis goals *(only after Tiers 1–2)*
+9. **VCF upload (`cyvcf2`)** — Annotate a small list of variants from one uploaded `.vcf` file (capped safely for research use).
+10. **GTEx tissue expression adapter** — Show which tissues express the identified gene most strongly.
+11. **Fine-tuned `DNABERT-2` head + MLflow tracking** — Evaluate on a public benchmark (e.g., GUE) and log reproducible experiments.
+12. **Fine-tuned `Qwen3-0.6B` comparison study** — Side-by-side table of `base` vs `fine-tuned` vs `base + RAG` vs `fine-tuned + RAG` for your final project report/paper.
+13. **Compare Nucleotide Transformer 500M** against `DNABERT-2` on Modal GPU.
+
+---
+
+## 6. Rules That Must Not Change
+
+- **No Redis. No Celery.** Use PostgreSQL (`pgvector` + FTS + LangGraph checkpointer), Cloudflare Queues, and Cloudflare R2.
+- **Never mix embedding spaces:** Keep 768-dim `DNABERT-2` DNA vectors separate from 384-dim `BGE-small-en-v1.5` text vectors.
+- **Never guess genome assembly:** Coordinate-based variants always require explicit `GRCh37` or `GRCh38`.
+- **Never fabricate evidence or diagnose:** Preserve source IDs/versions, report conflicts/uncertainty, and keep the research-only disclaimer.
+- **Protect Modal \$30/month credits:** Keep `min_containers=0` and short `scaledown_window` — never run a 24/7 idle polling loop on a GPU.
+- **Never commit secrets:** Keep `.env`, `apps/frontend/.env.local`, `models/`, and `data/artifacts/` out of Git.
