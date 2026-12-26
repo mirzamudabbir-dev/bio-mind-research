@@ -25,12 +25,13 @@ from biomind.agents import build_biomind_graph, create_postgres_checkpointer
 from biomind.agents.nodes import WorkflowDependencies
 from biomind.bioinformatics.alignment import NcbiBlastAdapter
 from biomind.bioinformatics.variants import (
+    AlphaGenomeAdapter,
     ClinVarAdapter,
     EnsemblVariantAdapter,
     GnomadAdapter,
 )
 from biomind.env import load_dotenv
-from biomind.models.dna import DnaBert2Encoder
+from biomind.models.dna import DnaBert2Encoder, NucleotideTransformerEncoder
 from biomind.models.llm import QwenTextGenerator
 from biomind.persistence import R2Config, R2Storage, build_r2_client
 from biomind.persistence.jobs import PostgresJobStore
@@ -57,12 +58,15 @@ def _build_worker_context():
     except ValueError:
         print("Warning: R2 not configured; literature_ingest jobs will fail cleanly.")
 
+    enable_nt = os.environ.get("BIOMIND_ENABLE_NT", "").strip().lower() in {"1", "true", "yes", "on"}
     models = {
         "dna_encoder": DnaBert2Encoder(),
+        "nt_encoder": NucleotideTransformerEncoder() if enable_nt else None,
         "blast_adapter": NcbiBlastAdapter(database="nt"),
         "variant_adapter": EnsemblVariantAdapter(),
         "clinvar_adapter": ClinVarAdapter(),
         "gnomad_adapter": GnomadAdapter(),
+        "alphagenome_adapter": AlphaGenomeAdapter(),
         "embedder": BgeTextEmbedder(),
         "reranker": BgeReranker(),
         "llm": QwenTextGenerator(),
@@ -124,10 +128,12 @@ def _make_graph_factory(workspace_store, rag_store, checkpointer, models):
         )
         deps = WorkflowDependencies(
             dna_encoder=models["dna_encoder"],
+            nt_encoder=models["nt_encoder"],
             blast_adapter=models["blast_adapter"],
             variant_adapter=models["variant_adapter"],
             clinvar_adapter=models["clinvar_adapter"],
             gnomad_adapter=models["gnomad_adapter"],
+            alphagenome_adapter=models["alphagenome_adapter"],
             retriever=retriever,
             reranker=models["reranker"],
             llm=models["llm"],

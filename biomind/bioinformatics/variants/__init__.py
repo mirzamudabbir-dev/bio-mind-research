@@ -1,5 +1,9 @@
 """Helpers for checking genetic change (variant) formats and database annotations."""
 
+from biomind.bioinformatics.variants.alphagenome_adapter import (
+    AlphaGenomeAdapter,
+    AlphaGenomeResult,
+)
 from biomind.bioinformatics.variants.clinvar import (
     ClinVarAdapter,
     ClinVarLookupResult,
@@ -29,6 +33,8 @@ from biomind.bioinformatics.variants.validator import (
 )
 
 __all__ = [
+    "AlphaGenomeAdapter",
+    "AlphaGenomeResult",
     "ClinVarAdapter",
     "ClinVarLookupResult",
     "ClinVarRecord",

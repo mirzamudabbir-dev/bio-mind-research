@@ -13,8 +13,8 @@ A plain-language roadmap mapping what is **done**, what is **left**, what is **a
 - **Web app:** https://biomind-lab.pages.dev *(Cloudflare Pages, auto-deploys from `main`)*
 - **Edge gateway:** https://biomind-edge-gateway.mirzamudabbir04.workers.dev *(Cloudflare Worker — routing, auth header forwarding, CORS, queue guard)*
 - **API (CPU, scale-to-0):** https://mirzamudabbir-dev--biomind-app-api.us-east.modal.run *(Modal.com)*
-- **AI worker (T4 GPU, scale-to-0):** Modal `biomind-app` → `run_gpu_worker_drain` *(wakes on demand, exits back to \$0/sec idle, max 2 containers)*
-- **Model cache:** Modal Volume `biomind-model-cache` *(~4 GB, ~\$0.35/month)*
+- **AI worker (L4 GPU, scale-to-0):** Modal `biomind-app` → `run_gpu_worker_drain` *(24 GB VRAM: `Qwen3-4B` + `NT-500M` + `DNABERT-2-117M` + `BGE-small` + `BGE-reranker` + optional `AlphaGenome` API; wakes on demand, exits back to \$0/sec idle, max 2 containers)*
+- **Model cache:** Modal Volume `biomind-model-cache` *(~13 GB, ~\$1.17/month; also keeps `Qwen3-0.6B` cached as baseline)*
 - **Database & Auth:** Supabase PostgreSQL 17 + `pgvector` + FTS + Auth *(25 tables, all RLS-enabled, 0 unindexed FKs, 417 indexed chunks)*
 - **Storage & Queue:** Cloudflare R2 (`biomind-docs`) + Cloudflare Queues (`research-jobs` + DLQ)
 - **GitHub:** https://github.com/mirzamudabbir-dev/bio-mind-research *(latest pushed commit: `dcd5314`)*
@@ -97,7 +97,10 @@ BioMind is **already MVP-complete** for a live demo, major project submission, o
 - **Fine-tuning `DNABERT-2`:** task-specific classification head + LoRA, evaluated on a benchmark such as **GUE** (AUROC, AUPRC, F1, MCC, calibration).
 - **Fine-tuning `Qwen3-0.6B`:** LoRA on structured variant-evidence records, comparing `base`, `fine-tuned`, `base + RAG`, and `fine-tuned + RAG`.
 - **Cross-modal DNA ↔ text fusion** (explicitly out of scope until trained and evaluated).
-- **Larger biological models:** **Nucleotide Transformer 500M** comparison and **AlphaGenome** long-context regulatory predictions.
+- [x] **Modal L4 upgrade (`Qwen3-4B` + `NT-500M` + optional `AlphaGenome` v2 API):** Upgraded `run_gpu_worker_drain` from T4 (16 GB) to **NVIDIA L4 (24 GB)**, added pinned `Qwen/Qwen3-4B` (keeping `Qwen3-0.6B` cached as baseline), wired `InstaDeepAI/nucleotide-transformer-v2-500m-multi-species` (1024-dim separate space) alongside `DNABERT-2-117M`, and added optional `AlphaGenomeAdapter` (GRCh38 only, non-commercial research use only, gated on `ALPHAGENOME_API_KEY`).
+- **Larger biological models:**
+  - [x] **Nucleotide Transformer 500M** inference integrated alongside `DNABERT-2` (benchmark comparison study pending in Tier 3).
+  - [x] **AlphaGenome** API adapter wired (live scoring activates once `ALPHAGENOME_API_KEY` is added to Modal secret `biomind-env`; non-commercial research only, https://alphagenome.google/terms).
 - **Human-in-the-loop review** workflow and richer contradiction/evidence comparison tables in the UI.
 - **Expanded curated scientific corpus:** bulk ingestion of open-access PubMed/PMC papers targeting specific genes/diseases.
 

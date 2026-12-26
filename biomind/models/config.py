@@ -31,6 +31,14 @@ EMBED_MODEL_REVISION = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
 RERANK_MODEL_ID = "BAAI/bge-reranker-base"
 RERANK_MODEL_REVISION = "2cfc18c9415c912f9d8155881c133215df768a70"
 
+# Upgraded Modal L4 (24 GB VRAM) optional models (never silently replace local baseline)
+NT_MODEL_ID = "InstaDeepAI/nucleotide-transformer-v2-500m-multi-species"
+NT_MODEL_REVISION = "06615c1660c892fc199840c18123f8385b3542a8"
+NT_EMBEDDING_DIM = 1024  # Distinct from 768-dim DNABERT-2 and 384-dim BGE text vectors
+
+QWEN4B_MODEL_ID = "Qwen/Qwen3-4B"
+QWEN4B_MODEL_REVISION = "1cfa9a7208912126459214e8b04321603b3df60c"
+
 ALLOWED_DEVICES = frozenset({"auto", "mps", "cuda", "cpu"})
 ALLOWED_DTYPES = frozenset({"float32", "float16", "bfloat16"})
 

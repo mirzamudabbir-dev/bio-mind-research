@@ -64,10 +64,12 @@ class WorkflowDependencies:
     """Injectable models, adapters, and retriever used by workflow nodes."""
 
     dna_encoder: Any = None
+    nt_encoder: Any = None
     blast_adapter: Any = None
     variant_adapter: Any = None
     clinvar_adapter: Any = None
     gnomad_adapter: Any = None
+    alphagenome_adapter: Any = None
     retriever: Any = None
     reranker: Any = None
     llm: Any = None
@@ -201,6 +203,28 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
         else:
             warnings.append("DNABERT-2 encoder was not configured; skipped DNA embedding.")
 
+        if deps.nt_encoder is not None:
+            try:
+                nt_emb = deps.nt_encoder.encode_sequence(cleaned_seq)
+                analysis["nt_embedding_summary"] = {
+                    "model_id": nt_emb.model_id,
+                    "model_revision": nt_emb.model_revision,
+                    "embedding_dim": nt_emb.embedding_dim,
+                    "token_count": nt_emb.token_count,
+                    "truncated": nt_emb.truncated,
+                    "note": nt_emb.note,
+                }
+            except Exception as error:
+                errors.append(
+                    _error_record(
+                        "sequence_analysis.nucleotide_transformer",
+                        error,
+                        retryable=False,
+                        category="model_error",
+                    )
+                )
+                warnings.append("Nucleotide Transformer embedding step failed and was skipped.")
+
         if deps.blast_adapter is not None:
             try:
                 blast = deps.blast_adapter.search_sequence(cleaned_seq)
@@ -259,19 +283,11 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
         errors: list[dict[str, Any]] = []
         annotations: list[dict[str, Any]] = []
 
-        if deps.variant_adapter is None:
-            warnings.append("Variant lookup adapter was not configured; skipped Ensembl VEP.")
-            return {
-                "variant_annotations": [],
-                "branch_warnings_var": warnings,
-                "branch_errors_var": errors,
-            }
-
         rep = var_input.get("representation")
         assembly = var_input.get("genome_assembly") or state.get("genome_assembly")
         if not assembly:
             warnings.append(
-                "No genome map version (genome_assembly) was supplied; skipped Ensembl VEP "
+                "No genome map version (genome_assembly) was supplied; skipped variant lookups "
                 "instead of guessing GRCh37 or GRCh38."
             )
             return {
@@ -280,83 +296,86 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
                 "branch_errors_var": errors,
             }
 
-        try:
-            if rep == "rsid":
-                res = deps.variant_adapter.annotate_rsid(
-                    var_input["rsid"], genome_assembly=assembly
-                )
-            elif rep == "hgvs":
-                res = deps.variant_adapter.annotate_hgvs(
-                    var_input["hgvs"], genome_assembly=assembly
-                )
-            elif rep == "genomic":
-                res = deps.variant_adapter.annotate_genomic_coordinate(
-                    chromosome=var_input["chromosome"],
-                    position=var_input["position"],
-                    reference_allele=var_input["reference_allele"],
-                    alternate_allele=var_input["alternate_allele"],
-                    genome_assembly=assembly,
-                )
-            else:
-                warnings.append(f"Unsupported variant representation: {rep!r}.")
-                return {
-                    "variant_annotations": [],
-                    "branch_warnings_var": warnings,
-                    "branch_errors_var": errors,
-                }
+        if deps.variant_adapter is None:
+            warnings.append("Variant lookup adapter was not configured; skipped Ensembl VEP.")
+        else:
+            try:
+                if rep == "rsid":
+                    res = deps.variant_adapter.annotate_rsid(
+                        var_input["rsid"], genome_assembly=assembly
+                    )
+                elif rep == "hgvs":
+                    res = deps.variant_adapter.annotate_hgvs(
+                        var_input["hgvs"], genome_assembly=assembly
+                    )
+                elif rep == "genomic":
+                    res = deps.variant_adapter.annotate_genomic_coordinate(
+                        chromosome=var_input["chromosome"],
+                        position=var_input["position"],
+                        reference_allele=var_input["reference_allele"],
+                        alternate_allele=var_input["alternate_allele"],
+                        genome_assembly=assembly,
+                    )
+                else:
+                    warnings.append(f"Unsupported variant representation: {rep!r}.")
+                    return {
+                        "variant_annotations": [],
+                        "branch_warnings_var": warnings,
+                        "branch_errors_var": errors,
+                    }
 
-            entry = {
-                "status": res.status,
-                "input_identifier": res.input_identifier,
-                "source_name": res.source_name,
-                "source_url": res.source_url,
-                "genome_assembly": res.genome_assembly,
-                "chromosome": res.chromosome,
-                "start_position": res.start_position,
-                "end_position": res.end_position,
-                "allele_string": res.allele_string,
-                "most_severe_consequence": res.most_severe_consequence,
-                "has_conflicting_clinical_records": res.has_conflicting_clinical_records,
-                "retrieved_at": res.retrieved_at,
-                "note": res.note,
-                "transcript_consequences": [
-                    {
-                        "gene_symbol": tc.gene_symbol,
-                        "gene_id": tc.gene_id,
-                        "transcript_id": tc.transcript_id,
-                        "consequence_terms": list(tc.consequence_terms),
-                        "impact": tc.impact,
-                        "hgvsc": tc.hgvsc,
-                        "hgvsp": tc.hgvsp,
-                    }
-                    for tc in res.transcript_consequences
-                ],
-                "colocated_records": [
-                    {
-                        "identifier": cv.identifier,
-                        "clinical_significances": list(cv.clinical_significances),
-                        "allele_frequency": cv.allele_frequency,
-                    }
-                    for cv in res.colocated_records
-                ],
-            }
-            annotations.append(entry)
-            if res.status != "annotated":
-                warnings.append(res.note)
-            if res.has_conflicting_clinical_records:
-                warnings.append(
-                    f"Conflicting clinical significance records exist for {res.input_identifier}."
+                entry = {
+                    "status": res.status,
+                    "input_identifier": res.input_identifier,
+                    "source_name": res.source_name,
+                    "source_url": res.source_url,
+                    "genome_assembly": res.genome_assembly,
+                    "chromosome": res.chromosome,
+                    "start_position": res.start_position,
+                    "end_position": res.end_position,
+                    "allele_string": res.allele_string,
+                    "most_severe_consequence": res.most_severe_consequence,
+                    "has_conflicting_clinical_records": res.has_conflicting_clinical_records,
+                    "retrieved_at": res.retrieved_at,
+                    "note": res.note,
+                    "transcript_consequences": [
+                        {
+                            "gene_symbol": tc.gene_symbol,
+                            "gene_id": tc.gene_id,
+                            "transcript_id": tc.transcript_id,
+                            "consequence_terms": list(tc.consequence_terms),
+                            "impact": tc.impact,
+                            "hgvsc": tc.hgvsc,
+                            "hgvsp": tc.hgvsp,
+                        }
+                        for tc in res.transcript_consequences
+                    ],
+                    "colocated_records": [
+                        {
+                            "identifier": cv.identifier,
+                            "clinical_significances": list(cv.clinical_significances),
+                            "allele_frequency": cv.allele_frequency,
+                        }
+                        for cv in res.colocated_records
+                    ],
+                }
+                annotations.append(entry)
+                if res.status != "annotated":
+                    warnings.append(res.note)
+                if res.has_conflicting_clinical_records:
+                    warnings.append(
+                        f"Conflicting clinical significance records exist for {res.input_identifier}."
+                    )
+            except ExternalServiceError as error:
+                errors.append(
+                    _error_record(
+                        "variant_annotation.ensembl",
+                        error,
+                        retryable=error.retryable,
+                        category="external_service_error",
+                    )
                 )
-        except ExternalServiceError as error:
-            errors.append(
-                _error_record(
-                    "variant_annotation.ensembl",
-                    error,
-                    retryable=error.retryable,
-                    category="external_service_error",
-                )
-            )
-            warnings.append(f"Ensembl VEP lookup unavailable: {error}")
+                warnings.append(f"Ensembl VEP lookup unavailable: {error}")
 
         # ClinVar lookup (review stars, clinical submissions, conflicts).
         if deps.clinvar_adapter is not None:
@@ -484,6 +503,43 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
                     )
                 )
                 warnings.append(f"gnomAD lookup unavailable: {error}")
+
+        # Optional AlphaGenome v2 regulatory signal (non-commercial research only, GRCh38 + API key required).
+        if deps.alphagenome_adapter is not None and rep == "genomic":
+            try:
+                ag_res = deps.alphagenome_adapter.score_grch38_variant(
+                    chromosome=var_input["chromosome"],
+                    position=var_input["position"],
+                    reference_allele=var_input["reference_allele"],
+                    alternate_allele=var_input["alternate_allele"],
+                    genome_assembly=assembly,
+                )
+                if ag_res.status == "annotated":
+                    annotations.append(
+                        {
+                            "status": ag_res.status,
+                            "input_identifier": ag_res.input_identifier,
+                            "source_name": ag_res.source_name,
+                            "source_url": ag_res.source_url,
+                            "genome_assembly": ag_res.genome_assembly,
+                            "scores": ag_res.scores,
+                            "has_conflicting_clinical_records": False,
+                            "retrieved_at": ag_res.retrieved_at,
+                            "note": ag_res.note,
+                        }
+                    )
+                elif ag_res.status in {"unsupported_assembly"}:
+                    warnings.append(ag_res.note)
+            except ExternalServiceError as error:
+                errors.append(
+                    _error_record(
+                        "variant_annotation.alphagenome",
+                        error,
+                        retryable=error.retryable,
+                        category="external_service_error",
+                    )
+                )
+                warnings.append(f"AlphaGenome API lookup unavailable: {error}")
 
         return {
             "variant_annotations": annotations,
@@ -621,6 +677,14 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
                     f"{seq_analysis['sequence_length']} nucleotides across {emb['window_count']} "
                     "token-safe window(s). Numerical representation only; not a disease score."
                 )
+            nt_emb = seq_analysis.get("nt_embedding_summary")
+            if nt_emb:
+                computed.append(
+                    f"Nucleotide Transformer ({nt_emb['model_id']}, {nt_emb['embedding_dim']}-dim) "
+                    f"encoded {nt_emb['token_count']} tokens"
+                    f"{' (truncated to window limit)' if nt_emb.get('truncated') else ''}. "
+                    "Numerical representation only; not a disease score."
+                )
             blast = seq_analysis.get("blast_result") or {}
             top = blast.get("top_confident_hit")
             if blast.get("status") == "matched" and top:
@@ -636,6 +700,16 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
             if ann.get("status") != "annotated":
                 continue
             source_name = ann.get("source_name", "Unknown source")
+
+            if source_name == "AlphaGenome API (v2)":
+                scores = ann.get("scores") or []
+                computed.append(
+                    f"AlphaGenome v2 ({ann.get('input_identifier')}, GRCh38): returned "
+                    f"{len(scores)} molecular/functional regulatory score row(s) "
+                    "(non-commercial research only, https://alphagenome.google/terms; "
+                    "not a clinical diagnosis and not for ML training)."
+                )
+                continue
 
             if source_name == "ClinVar":
                 for rec in ann.get("clinvar_records") or []:

@@ -36,8 +36,12 @@ SECRET_NAME = "biomind-env"
 # Pinned model IDs & revisions (matches biomind/models/config.py).
 DNA_MODEL_ID = "zhihan1996/DNABERT-2-117M"
 DNA_MODEL_REVISION = "7bce263b15377fc15361f52cfab88f8b586abda0"
-LLM_MODEL_ID = "Qwen/Qwen3-0.6B"
-LLM_MODEL_REVISION = "c1899de289a04d12100db370d81485cdf75e47ca"
+NT_MODEL_ID = "InstaDeepAI/nucleotide-transformer-v2-500m-multi-species"
+NT_MODEL_REVISION = "06615c1660c892fc199840c18123f8385b3542a8"
+LLM_BASELINE_MODEL_ID = "Qwen/Qwen3-0.6B"
+LLM_BASELINE_MODEL_REVISION = "c1899de289a04d12100db370d81485cdf75e47ca"
+LLM_MODEL_ID = "Qwen/Qwen3-4B"
+LLM_MODEL_REVISION = "1cfa9a7208912126459214e8b04321603b3df60c"
 EMBED_MODEL_ID = "BAAI/bge-small-en-v1.5"
 EMBED_MODEL_REVISION = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
 RERANK_MODEL_ID = "BAAI/bge-reranker-base"
@@ -101,9 +105,11 @@ gpu_image = (
         {
             "HF_HOME": HF_CACHE_DIR,
             "BIOMIND_DEVICE": "cuda",
-            "BIOMIND_LOW_RAM": "false",  # T4 has 16 GB VRAM — all 4 models fit together.
+            "BIOMIND_LOW_RAM": "false",  # L4 has 24 GB VRAM — all models fit together cleanly.
+            "BIOMIND_ENABLE_NT": "true",
             "BIOMIND_DNA_MODEL_PATH": DNABERT_SNAPSHOT_DIR,
             "BIOMIND_DNA_MODEL_REVISION": DNA_MODEL_REVISION,
+            "BIOMIND_LLM_MODEL_ID": LLM_MODEL_ID,
             "BIOMIND_LLM_MODEL_REVISION": LLM_MODEL_REVISION,
             "BIOMIND_EMBED_MODEL_REVISION": EMBED_MODEL_REVISION,
             "BIOMIND_RERANK_MODEL_REVISION": RERANK_MODEL_REVISION,
@@ -144,7 +150,9 @@ def prepare_models() -> dict[str, str]:
         )
 
     for repo_id, rev in (
+        (NT_MODEL_ID, NT_MODEL_REVISION),
         (LLM_MODEL_ID, LLM_MODEL_REVISION),
+        (LLM_BASELINE_MODEL_ID, LLM_BASELINE_MODEL_REVISION),
         (EMBED_MODEL_ID, EMBED_MODEL_REVISION),
         (RERANK_MODEL_ID, RERANK_MODEL_REVISION),
     ):
@@ -160,7 +168,9 @@ def prepare_models() -> dict[str, str]:
 
 @app.function(
     image=gpu_image,
-    gpu="T4",
+    gpu="L4",               # 24 GB VRAM: fits Qwen3-4B + NT-500M + DNABERT-2 + BGE + reranker.
+    cpu=2.0,
+    memory=8192,
     volumes={MODELS_MOUNT: model_volume},
     secrets=[biomind_secret],
     timeout=600,
@@ -169,7 +179,7 @@ def prepare_models() -> dict[str, str]:
     max_containers=2,       # Safety cap so runaway retries cannot burn credits.
 )
 def run_gpu_worker_drain(max_messages: int = 10) -> dict[str, int]:
-    """Drain queued Cloudflare Queue jobs on T4 GPU, ack in Cloudflare, and exit."""
+    """Drain queued Cloudflare Queue jobs on L4 GPU, ack in Cloudflare, and exit."""
     import sys
 
     if "/root" not in sys.path:
@@ -178,7 +188,10 @@ def run_gpu_worker_drain(max_messages: int = 10) -> dict[str, int]:
     os.environ["HF_HOME"] = HF_CACHE_DIR
     os.environ["BIOMIND_DEVICE"] = "cuda"
     os.environ["BIOMIND_LOW_RAM"] = "false"
+    os.environ["BIOMIND_ENABLE_NT"] = "true"
     os.environ["BIOMIND_DNA_MODEL_PATH"] = DNABERT_SNAPSHOT_DIR
+    os.environ["BIOMIND_LLM_MODEL_ID"] = LLM_MODEL_ID
+    os.environ["BIOMIND_LLM_MODEL_REVISION"] = LLM_MODEL_REVISION
 
     from apps.worker.app.main import drain_queue_once
 
