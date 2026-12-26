@@ -6,10 +6,12 @@ from biomind.evaluation.rag_metrics import (
     RetrievalEvalCase,
     citation_correctness,
     evaluate_retrieval_batch,
+    extract_bracket_citations,
     mean_reciprocal_rank,
     ndcg_at_k,
     precision_at_k,
     recall_at_k,
+    verify_generated_citations,
 )
 
 __all__ = [
@@ -18,8 +20,10 @@ __all__ = [
     "RetrievalEvalCase",
     "citation_correctness",
     "evaluate_retrieval_batch",
+    "extract_bracket_citations",
     "mean_reciprocal_rank",
     "ndcg_at_k",
     "precision_at_k",
     "recall_at_k",
+    "verify_generated_citations",
 ]

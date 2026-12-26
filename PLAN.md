@@ -85,12 +85,11 @@ BioMind is **already MVP-complete** for a live demo, major project submission, o
 - **Storage & DB polish:**
   - `model_predictions` table (only needed once fine-tuned prediction heads exist).
   - SQLAlchemy 2 + Alembic (optional — current raw SQL `migrations/0001`–`0005` with `psycopg` already works cleanly).
+- [x] **Expanded RAG benchmark & live citation check (Tier 1 #4):** 18-question benchmark grounded in all 4 live PDFs (`paper1.pdf`, `paper2.pdf`, `paper3.pdf`, `Genomic_Data_101.pdf` + 2 out-of-corpus trick questions). Live comparison (`docs/benchmarks/rag_eval_baseline.json`): Hybrid RRF Recall@5 `1.0000`, MRR `0.9062 → 0.9375` (`+0.0313` w/ reranker), nDCG@5 `0.9308 → 0.9539` (`+0.0231`), out-of-corpus rerank scores `-8.73` & `-9.46` (2/2 flagged below `0.0`), Qwen bracket citations `1.0000` (0 fabricated across 3 checked queries).
 - **Deeper Phase 7 evaluation & observability:**
-  - Larger curated, gene/variant-specific RAG benchmark (beyond the 3-query sample fixture).
-  - Live **Qwen citation-correctness** evaluation (checking generated citations, not fixture IDs).
   - Modal T4 benchmark logging cold start, queue wait, API latency, GPU VRAM, and error rate across repeated/long queries.
   - **MLflow** experiment tracking.
-  - Confirm first green run of `.github/workflows/ci.yml` on GitHub.
+  - [x] Confirmed green runs of `.github/workflows/ci.yml` on GitHub.
 
 ### B. Long-term research vision from Original PDF (explicitly future scope)
 - **Fine-tuning `DNABERT-2`:** task-specific classification head + LoRA, evaluated on a benchmark such as **GUE** (AUROC, AUPRC, F1, MCC, calibration).

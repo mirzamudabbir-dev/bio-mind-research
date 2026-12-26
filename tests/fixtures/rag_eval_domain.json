@@ -1,0 +1,112 @@
+[
+  {
+    "query_id": "p1_maxam_gilbert_p32",
+    "query": "How does the Maxam-Gilbert method label the 5' end with P32 and cut PCR-copied DNA using base-specific chemicals?",
+    "relevant_ids": ["paper1.pdf"],
+    "expected_topic": "Maxam-Gilbert chemical cleavage"
+  },
+  {
+    "query_id": "p1_solid_platform",
+    "query": "Which ligation sequencing-based platform purchased by Applied Biosystems in 2006 reports 99.85% filtering accuracy?",
+    "relevant_ids": ["paper1.pdf"],
+    "expected_topic": "SOLiD method"
+  },
+  {
+    "query_id": "p1_smrtbell_zmw",
+    "query": "How do SMRTbell circular DNA templates bind immobilized polymerases inside zero mode waveguides (ZMW)?",
+    "relevant_ids": ["paper1.pdf"],
+    "expected_topic": "SMRT sequencing / ZMW"
+  },
+  {
+    "query_id": "p1_automated_sanger_toxicity",
+    "query": "Why is the automated Sanger method considered less toxic with limited hazardous chemicals and radioactive materials compared to Maxam-Gilbert?",
+    "relevant_ids": ["paper1.pdf"],
+    "expected_topic": "Automated Sanger safety"
+  },
+  {
+    "query_id": "p2_textbook_topics",
+    "query": "Which Principles of Genetics topics cover epistasis, sex-linked traits, linkage mapping, cytogenetics, and CRISPR-Cas systems?",
+    "relevant_ids": ["paper2.pdf"],
+    "expected_topic": "Genetics textbook overview"
+  },
+  {
+    "query_id": "p2_ddntp_chain_block",
+    "query": "How do dideoxynucleotides (ddNTPs) lacking a 3-OH group block extension of a growing DNA strand?",
+    "relevant_ids": ["paper2.pdf"],
+    "expected_topic": "ddNTP termination"
+  },
+  {
+    "query_id": "p2_assembly_tools",
+    "query": "Compare de novo assembly tools SPAdes, Canu, and Flye against reference-based alignment tools BWA and Bowtie2.",
+    "relevant_ids": ["paper2.pdf"],
+    "expected_topic": "Genome assembly tools"
+  },
+  {
+    "query_id": "p2_informed_consent_privacy",
+    "query": "Why do genetic studies require explicit informed consent regarding data breaches and sensitive health privacy violations?",
+    "relevant_ids": ["paper2.pdf"],
+    "expected_topic": "Ethics & privacy"
+  },
+  {
+    "query_id": "p3_pcr_detection",
+    "query": "Why does polymerase chain reaction (PCR) sequence-specific detection rely on DNA sequencing methods?",
+    "relevant_ids": ["paper3.pdf"],
+    "expected_topic": "PCR & sequencing"
+  },
+  {
+    "query_id": "p3_autoradiogram_ambiguity",
+    "query": "Why is Maxam-Gilbert chemical sequencing autoradiogram data more ambiguous than enzymatic sequencing reactions?",
+    "relevant_ids": ["paper3.pdf"],
+    "expected_topic": "Autoradiogram ambiguity"
+  },
+  {
+    "query_id": "p3_fluorescent_single_lane",
+    "query": "How do differently coloured fluorescent tags enable a single lane to contain all four bases and increase throughput fourfold?",
+    "relevant_ids": ["paper3.pdf"],
+    "expected_topic": "Single-lane fluorescent tags"
+  },
+  {
+    "query_id": "p3_primer_walking",
+    "query": "What repeated sequencing strategy steps from known into unknown DNA regions by synthesizing a new primer each round?",
+    "relevant_ids": ["paper3.pdf"],
+    "expected_topic": "Primer walking"
+  },
+  {
+    "query_id": "gd101_tgp_variant_def",
+    "query": "How are a target gene panel and a variant deviation from the most common DNA nucleotide sequence defined in the glossary?",
+    "relevant_ids": ["Genomic_Data_101.pdf"],
+    "expected_topic": "Target gene panel & variant definitions"
+  },
+  {
+    "query_id": "gd101_wes_storage_10gb",
+    "query": "Why does whole exome sequencing (WES) requiring roughly 10GB of storage become challenging when multiple sequences are considered?",
+    "relevant_ids": ["Genomic_Data_101.pdf"],
+    "expected_topic": "WES storage footprint"
+  },
+  {
+    "query_id": "gd101_insdc",
+    "query": "What is the purpose of the International Nucleotide Sequence Database Collaboration (INSDC) in collating datasets?",
+    "relevant_ids": ["Genomic_Data_101.pdf"],
+    "expected_topic": "INSDC data sharing"
+  },
+  {
+    "query_id": "gd101_bayes_variant_calling",
+    "query": "How is variant calling achieved through genotype likelihood calculations following Bayes' theorem and allele frequencies?",
+    "relevant_ids": ["Genomic_Data_101.pdf"],
+    "expected_topic": "Bayesian variant calling"
+  },
+  {
+    "query_id": "ooc_zebrafish_trial",
+    "query": "What exact Phase 3 human survival rate was reported for the fictional ZFX-99 gene therapy clinical trial in zebrafish?",
+    "relevant_ids": [],
+    "out_of_corpus": true,
+    "expected_topic": "Out-of-corpus abstention check"
+  },
+  {
+    "query_id": "ooc_mars_rover_firmware",
+    "query": "What is the proprietary SPI register map for a Mars rover mass spectrometer power controller?",
+    "relevant_ids": [],
+    "out_of_corpus": true,
+    "expected_topic": "Out-of-corpus abstention check"
+  }
+]

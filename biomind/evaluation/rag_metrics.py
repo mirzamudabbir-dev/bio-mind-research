@@ -6,8 +6,11 @@ No model weights, no database, and no external APIs are required to import or te
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 from typing import Mapping, Sequence
+
+_BRACKET_CITATION_RE = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
 
 
 def _dedupe_preserve_order(items: Sequence[str]) -> list[str]:
@@ -137,6 +140,28 @@ def citation_correctness(
         unsupported_ids=unsupported,
         correctness=supported / len(unique_cited),
     )
+
+
+def extract_bracket_citations(text: str) -> list[int]:
+    """Extract unique numeric bracket citations like [1] or [1, 3] from generated text."""
+    seen: set[int] = set()
+    indices: list[int] = []
+    for match in _BRACKET_CITATION_RE.finditer(text or ""):
+        for raw_num in match.group(1).split(","):
+            num = int(raw_num.strip())
+            if num not in seen:
+                seen.add(num)
+                indices.append(num)
+    return indices
+
+
+def verify_generated_citations(text: str, num_sources: int) -> CitationCheckResult:
+    """Verify that every [i] citation emitted by an LLM maps to a real retrieved source 1..num_sources."""
+    if num_sources < 0:
+        raise ValueError("num_sources cannot be negative.")
+    cited = [str(i) for i in extract_bracket_citations(text)]
+    allowed = {str(i) for i in range(1, num_sources + 1)}
+    return citation_correctness(cited, allowed)
 
 
 @dataclass(frozen=True)

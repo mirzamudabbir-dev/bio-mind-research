@@ -1,0 +1,430 @@
+{
+  "mode": "live_reranker_comparison",
+  "k": 5,
+  "num_in_corpus_cases": 16,
+  "hybrid_rrf_only": {
+    "k": 5,
+    "num_cases": 16,
+    "macro_recall_at_k": 1.0,
+    "macro_precision_at_k": 0.2,
+    "macro_mrr": 0.9062,
+    "macro_ndcg_at_k": 0.9308,
+    "macro_citation_correctness": 1.0,
+    "total_unsupported_citations": 0,
+    "avg_latency_ms": 2727.68,
+    "cases": [
+      {
+        "query_id": "p1_maxam_gilbert_p32",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 6265.41
+      },
+      {
+        "query_id": "p1_solid_platform",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 2507.48
+      },
+      {
+        "query_id": "p1_smrtbell_zmw",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 2619.7
+      },
+      {
+        "query_id": "p1_automated_sanger_toxicity",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 0.5,
+        "ndcg_at_k": 0.6309,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 2511.59
+      },
+      {
+        "query_id": "p2_textbook_topics",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 2566.77
+      },
+      {
+        "query_id": "p2_ddntp_chain_block",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 0.5,
+        "ndcg_at_k": 0.6309,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 2462.02
+      },
+      {
+        "query_id": "p2_assembly_tools",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 0.5,
+        "ndcg_at_k": 0.6309,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 2418.67
+      },
+      {
+        "query_id": "p2_informed_consent_privacy",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 2563.1
+      },
+      {
+        "query_id": "p3_pcr_detection",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 2520.7
+      },
+      {
+        "query_id": "p3_autoradiogram_ambiguity",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 2199.38
+      },
+      {
+        "query_id": "p3_fluorescent_single_lane",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 2621.57
+      },
+      {
+        "query_id": "p3_primer_walking",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 2414.83
+      },
+      {
+        "query_id": "gd101_tgp_variant_def",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 2358.93
+      },
+      {
+        "query_id": "gd101_wes_storage_10gb",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 2564.21
+      },
+      {
+        "query_id": "gd101_insdc",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 2678.7
+      },
+      {
+        "query_id": "gd101_bayes_variant_calling",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 2369.82
+      }
+    ],
+    "out_of_corpus_checks": [
+      {
+        "query_id": "ooc_zebrafish_trial",
+        "top_source": "paper1.pdf",
+        "top_rrf_score": 0.0164,
+        "top_rerank_score": null,
+        "below_zero_threshold": null,
+        "latency_ms": 2620.16
+      },
+      {
+        "query_id": "ooc_mars_rover_firmware",
+        "top_source": "paper1.pdf",
+        "top_rrf_score": 0.0164,
+        "top_rerank_score": null,
+        "below_zero_threshold": null,
+        "latency_ms": 2560.11
+      }
+    ]
+  },
+  "hybrid_rrf_plus_reranker": {
+    "k": 5,
+    "num_cases": 16,
+    "macro_recall_at_k": 1.0,
+    "macro_precision_at_k": 0.2,
+    "macro_mrr": 0.9375,
+    "macro_ndcg_at_k": 0.9539,
+    "macro_citation_correctness": 1.0,
+    "total_unsupported_citations": 0,
+    "avg_latency_ms": 6963.17,
+    "cases": [
+      {
+        "query_id": "p1_maxam_gilbert_p32",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 7017.49
+      },
+      {
+        "query_id": "p1_solid_platform",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 7037.84
+      },
+      {
+        "query_id": "p1_smrtbell_zmw",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 5862.36
+      },
+      {
+        "query_id": "p1_automated_sanger_toxicity",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 7187.49
+      },
+      {
+        "query_id": "p2_textbook_topics",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 7232.16
+      },
+      {
+        "query_id": "p2_ddntp_chain_block",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 0.5,
+        "ndcg_at_k": 0.6309,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 7451.3
+      },
+      {
+        "query_id": "p2_assembly_tools",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 0.5,
+        "ndcg_at_k": 0.6309,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 7122.45
+      },
+      {
+        "query_id": "p2_informed_consent_privacy",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 7106.22
+      },
+      {
+        "query_id": "p3_pcr_detection",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 7423.41
+      },
+      {
+        "query_id": "p3_autoradiogram_ambiguity",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 6817.53
+      },
+      {
+        "query_id": "p3_fluorescent_single_lane",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 5916.83
+      },
+      {
+        "query_id": "p3_primer_walking",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 5879.08
+      },
+      {
+        "query_id": "gd101_tgp_variant_def",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 7337.95
+      },
+      {
+        "query_id": "gd101_wes_storage_10gb",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 7289.35
+      },
+      {
+        "query_id": "gd101_insdc",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 7286.48
+      },
+      {
+        "query_id": "gd101_bayes_variant_calling",
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "citation_correctness": 1.0,
+        "unsupported_citations": [],
+        "latency_ms": 7442.85
+      }
+    ],
+    "out_of_corpus_checks": [
+      {
+        "query_id": "ooc_zebrafish_trial",
+        "top_source": "paper3.pdf",
+        "top_rrf_score": 0.0143,
+        "top_rerank_score": -8.7266,
+        "below_zero_threshold": true,
+        "latency_ms": 7289.67
+      },
+      {
+        "query_id": "ooc_mars_rover_firmware",
+        "top_source": "paper2.pdf",
+        "top_rrf_score": 0.0149,
+        "top_rerank_score": -9.4609,
+        "below_zero_threshold": true,
+        "latency_ms": 9242.77
+      }
+    ]
+  },
+  "delta_reranker_minus_rrf": {
+    "recall_at_k": 0.0,
+    "precision_at_k": 0.0,
+    "mrr": 0.0313,
+    "ndcg_at_k": 0.0231
+  },
+  "llm_citation_verification": {
+    "num_checked": 3,
+    "macro_generated_citation_correctness": 1.0,
+    "total_unsupported_citations": 0,
+    "checks": [
+      {
+        "query_id": "p1_maxam_gilbert_p32",
+        "num_sources": 5,
+        "total_citations": 2,
+        "supported_citations": 2,
+        "unsupported_ids": [],
+        "correctness": 1.0,
+        "latency_ms": 8557.37,
+        "answer_preview": "[1] The Maxam-Gilbert method labels the 5' end with P32 and uses base-specific chemicals to cut PCR-copied DNA.  \n[2] This method is used for DNA sequencing and is more cost-effective than Sanger or automated techniques."
+      },
+      {
+        "query_id": "p1_solid_platform",
+        "num_sources": 5,
+        "total_citations": 2,
+        "supported_citations": 2,
+        "unsupported_ids": [],
+        "correctness": 1.0,
+        "latency_ms": 6677.57,
+        "answer_preview": "[1] The ligation sequencing-based platform solid method was purchased by Applied Biosystems in 2006, with a 99.85% filtering accuracy.  \n[2] It offers a reliable approach for small RNA and gene expression analyses, with advantages over pyro"
+      },
+      {
+        "query_id": "p1_smrtbell_zmw",
+        "num_sources": 5,
+        "total_citations": 2,
+        "supported_citations": 2,
+        "unsupported_ids": [],
+        "correctness": 1.0,
+        "latency_ms": 4954.24,
+        "answer_preview": "[1] SMRTbell circular DNA templates bind to polymerases immobilized to the base of a chip made of zero mode waveguides (ZMW) to minimize base errors with long repetitive readings.  \n[2] ZMW ensures that the light is distorted exponentially,"
+      }
+    ]
+  }
+}
