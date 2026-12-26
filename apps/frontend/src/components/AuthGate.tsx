@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { supabase } from "../supabase";
-import { BrandMark } from "./BrandMark";
 import { ThemeToggle } from "./ThemeToggle";
 
 export function AuthGate() {
@@ -72,17 +71,14 @@ export function AuthGate() {
         }}
       />
 
-      {/* Minimal top edge controls */}
+      {/* Minimal top edge controls — real DNA + frameless BioMind wordmark */}
       <header className="relative z-10 flex items-center justify-between px-6 py-6 sm:px-10">
         <div className="flex items-center gap-3">
-          <BrandMark className="size-9" />
-          <div>
-            <div className="bm-display text-base font-bold tracking-tight text-white">
-              Bio<span className="font-light text-white/70">Mind</span>
-            </div>
-            <div className="font-mono text-[0.6rem] uppercase tracking-[0.16em] text-white/50">
-              Genomic Research Platform
-            </div>
+          <span className="relative block h-8 w-12 overflow-hidden rounded-[7px] border border-white/25 bg-[#07080B] shadow-md">
+            <img src="/dna-studio.jpg" alt="" aria-hidden="true" className="h-full w-full object-cover" />
+          </span>
+          <div className="bm-display text-xl font-bold tracking-[-0.03em] text-white">
+            Bio<span className="font-light text-white/65">Mind</span>
           </div>
         </div>
         <ThemeToggle />

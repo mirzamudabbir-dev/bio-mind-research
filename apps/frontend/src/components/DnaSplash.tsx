@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { BrandMark } from "./BrandMark";
 
 interface DnaSplashProps {
   onComplete: () => void;
@@ -103,10 +102,12 @@ export function DnaSplash({ onComplete }: DnaSplashProps) {
 
       {/* Top edge bar */}
       <div className="relative z-10 flex items-center justify-between px-6 py-5 sm:px-10">
-        <div className="flex items-center gap-2.5">
-          <BrandMark className="size-8" />
+        <div className="flex items-center gap-3">
+          <span className="relative block h-7 w-11 overflow-hidden rounded-[6px] border border-white/25 bg-[#07080B]">
+            <img src="/dna-studio.jpg" alt="" aria-hidden="true" className="h-full w-full object-cover" />
+          </span>
           <span className="bm-display text-sm font-bold tracking-tight text-white">
-            Bio<span className="text-white/60">Mind</span>
+            Bio<span className="font-light text-white/65">Mind</span>
           </span>
         </div>
         <button

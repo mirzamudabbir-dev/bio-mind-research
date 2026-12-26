@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { NavPage } from "../types";
 import type { UserProfile } from "../api";
-import { BrandMark } from "./BrandMark";
 import { ThemeToggle } from "./ThemeToggle";
 
 const AMBIENT_KEY = "biomind-ambient-dna";
@@ -88,10 +87,10 @@ const DOCK_ITEMS: Array<{
 
 /**
  * Spatial Command Deck Shell:
- * Replaces conventional sidebars & rigid full-width top bars with:
- * 1. Minimal floating corner brand chip (top-left)
- * 2. Floating utility capsule with Cmd+K Palette & Account Popover (top-right)
- * 3. Centered floating bottom Instrument Dock (ergonomic on desktop & mobile)
+ * - Frameless editorial BioMind lockup with the real colorless DNA image (no oval pill, no RUO in header)
+ * - Discreet top-right controls (theme toggle tucked inside account menu)
+ * - Wide full-bleed fluid canvas (max-w-[1480px])
+ * - Clear Apple-style Liquid Glass floating bottom dock
  */
 export function AppShell({
   page,
@@ -173,12 +172,11 @@ export function AppShell({
 
   return (
     <div className="relative min-h-dvh">
-      {/* Full-screen Ambient Real DNA Stage (spans every page edge-to-edge) */}
+      {/* Full-screen Ambient Real Colorless DNA Stage */}
       <div
         aria-hidden="true"
         className="no-print pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-canvas"
       >
-        {/* Instant photorealistic colorless darkfield DNA backdrop */}
         <img
           src="/dna-studio.jpg"
           alt=""
@@ -186,7 +184,6 @@ export function AppShell({
           style={{ opacity: "var(--bm-ambient-img-opacity)" }}
         />
 
-        {/* Soft moving optical glass caustic shimmer */}
         {ambientDna && (
           <div className="absolute inset-0 overflow-hidden opacity-[0.14]">
             <div
@@ -199,83 +196,83 @@ export function AppShell({
           </div>
         )}
 
-        {/* Theme-adaptive readability scrim so cards & text remain crystal clear */}
         <div
           className="absolute inset-0"
           style={{ background: "var(--bm-ambient-scrim)" }}
         />
       </div>
 
-      {/* Subtle hairline top C · A · G · T DNA energy ribbon */}
+      {/* Hairline optical silver rule at viewport crown */}
       <div className="bm-accent-rule no-print fixed inset-x-0 top-0 z-30" aria-hidden="true" />
 
-      {/* Minimal Floating Top Corners — zero full-width bar clutter */}
-      <div className="no-print pointer-events-none fixed inset-x-0 top-3 z-30 flex items-center justify-between px-4 sm:px-6 lg:px-8">
-        {/* Corner Brand Chip */}
+      {/* Frameless Top Edge — editorial BioMind + real DNA lockup, minimal right utility */}
+      <header className="no-print relative z-30 mx-auto flex w-full max-w-[1480px] items-center justify-between gap-4 px-5 pt-6 sm:px-8 lg:px-10">
+        {/* Frameless BioMind brand mark using the REAL colorless DNA image (no oval pill, no RUO) */}
         <button
           type="button"
           onClick={() => onNavigate("overview")}
-          className="bm-glass-panel pointer-events-auto flex cursor-pointer items-center gap-2.5 rounded-full border border-line py-1.5 pl-2 pr-3.5 shadow-lg transition hover:border-brand-soft-border"
+          className="group flex cursor-pointer items-center gap-3 text-left transition focus-visible:outline-offset-4"
         >
-          <BrandMark className="size-7" />
-          <span className="bm-display text-sm font-bold tracking-tight text-ink">
-            Bio<span className="text-brand">Mind</span>
+          <span className="relative block h-8 w-12 overflow-hidden rounded-[7px] border border-line bg-[#07080B] shadow-md transition group-hover:border-line-input-hover">
+            <img
+              src="/dna-studio.jpg"
+              alt=""
+              aria-hidden="true"
+              className="h-full w-full object-cover transition duration-500 group-hover:scale-110"
+            />
           </span>
-          <span className="hidden rounded-full border border-bio-border bg-bio-soft px-2 py-0.5 font-mono text-[0.58rem] font-semibold uppercase tracking-[0.1em] text-bio-ink sm:inline">
-            RUO
+          <span className="bm-display text-xl font-bold tracking-[-0.03em] text-ink">
+            Bio<span className="font-light text-ink-muted">Mind</span>
           </span>
         </button>
 
-        {/* Corner Utility Capsule */}
-        <div ref={menuRef} className="pointer-events-auto relative flex items-center gap-2">
+        {/* Right utility controls — Search trigger + Avatar popover (Theme toggle lives deeper inside!) */}
+        <div ref={menuRef} className="relative flex items-center gap-2.5">
           {(activeJobStatus === "queued" || activeJobStatus === "running") && (
             <button
               type="button"
               onClick={() => onNavigate("research")}
-              className="bm-glass-panel hidden cursor-pointer items-center gap-2 rounded-full border border-brand-soft-border px-3 py-1.5 font-mono text-[0.65rem] uppercase tracking-[0.1em] text-brand-ink shadow-lg sm:inline-flex"
+              className="bm-liquid-glass hidden cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 font-mono text-[0.65rem] uppercase tracking-[0.1em] text-ink sm:inline-flex"
             >
               <span className="bm-live-dot size-1.5 rounded-full bg-brand" aria-hidden="true" />
               Job {activeJobStatus}
             </button>
           )}
 
-          <div className="bm-glass-panel flex items-center gap-1 rounded-full border border-line p-1 shadow-lg">
+          <button
+            type="button"
+            onClick={onOpenPalette}
+            title="Search & jump (Ctrl/Cmd + K)"
+            className="bm-liquid-glass inline-flex cursor-pointer items-center gap-2 rounded-full px-3.5 py-2 text-xs font-medium text-ink transition hover:scale-[1.02]"
+          >
+            <svg className="size-3.5 text-ink" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path strokeLinecap="round" d="m20 20-3.5-3.5" />
+            </svg>
+            <span className="hidden sm:inline">Search</span>
+            <kbd className="hidden font-mono text-[0.62rem] opacity-70 sm:inline">⌘K</kbd>
+          </button>
+
+          {(profile || userEmail) && (
             <button
               type="button"
-              onClick={onOpenPalette}
-              title="Open command palette (Ctrl/Cmd + K)"
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1.5 font-mono text-[0.68rem] text-ink-secondary transition hover:bg-surface-muted hover:text-ink"
+              onClick={() => {
+                setEditName(profile?.display_name ?? "");
+                setEditInst(profile?.institution ?? "");
+                setAccountOpen((v) => !v);
+                setEditingProfile(false);
+              }}
+              aria-expanded={accountOpen}
+              aria-label="Account and settings menu"
+              className="bm-liquid-glass flex size-9 cursor-pointer items-center justify-center rounded-full font-mono text-[0.72rem] font-bold text-ink transition hover:scale-[1.03]"
             >
-              <svg className="size-3.5 text-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" />
-                <path strokeLinecap="round" d="m20 20-3.5-3.5" />
-              </svg>
-              <span className="hidden sm:inline">⌘K</span>
+              {initials || "BM"}
             </button>
+          )}
 
-            <ThemeToggle compact />
-
-            {(profile || userEmail) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditName(profile?.display_name ?? "");
-                  setEditInst(profile?.institution ?? "");
-                  setAccountOpen((v) => !v);
-                  setEditingProfile(false);
-                }}
-                aria-expanded={accountOpen}
-                aria-label="Account & settings menu"
-                className="flex size-8 cursor-pointer items-center justify-center rounded-full bg-brand-soft font-mono text-[0.7rem] font-bold text-brand-ink ring-1 ring-brand-soft-border transition hover:ring-brand"
-              >
-                {initials || "BM"}
-              </button>
-            )}
-          </div>
-
-          {/* Floating Account Popover */}
+          {/* Account & Preferences Popover (Theme toggle tucked cleanly inside!) */}
           {accountOpen && (
-            <div className="bm-card-glow bm-animate-in absolute right-0 top-12 w-72 overflow-hidden rounded-2xl">
+            <div className="bm-card-glow bm-animate-in absolute right-0 top-12 w-76 overflow-hidden rounded-2xl">
               <div className="bm-accent-rule w-full" aria-hidden="true" />
               <div className="p-4">
                 <div className="border-b border-line-subtle pb-3">
@@ -332,15 +329,11 @@ export function AppShell({
                     </div>
                   </form>
                 ) : (
-                  <div className="mt-2 space-y-1 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setEditingProfile(true)}
-                      className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-ink-secondary transition hover:bg-surface-muted hover:text-ink"
-                    >
-                      <span>Edit profile</span>
-                      <span aria-hidden="true">→</span>
-                    </button>
+                  <div className="mt-2.5 space-y-1 text-xs">
+                    <div className="flex items-center justify-between rounded-lg px-2.5 py-2 text-ink-secondary">
+                      <span>Appearance</span>
+                      <ThemeToggle />
+                    </div>
                     <button
                       type="button"
                       onClick={toggleAmbientDna}
@@ -359,6 +352,14 @@ export function AppShell({
                     </button>
                     <button
                       type="button"
+                      onClick={() => setEditingProfile(true)}
+                      className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-ink-secondary transition hover:bg-surface-muted hover:text-ink"
+                    >
+                      <span>Edit profile</span>
+                      <span aria-hidden="true">→</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => {
                         setAccountOpen(false);
                         onReplayIntro();
@@ -368,6 +369,7 @@ export function AppShell({
                       <span>Replay DNA intro</span>
                       <span aria-hidden="true">↻</span>
                     </button>
+                    <div className="my-1 border-t border-line-subtle" />
                     <button
                       type="button"
                       onClick={onSignOut}
@@ -382,28 +384,30 @@ export function AppShell({
             </div>
           )}
         </div>
-      </div>
+      </header>
 
-      {/* Full-bleed spacious workspace canvas */}
-      <main className="mx-auto w-full max-w-6xl px-4 pb-32 pt-20 sm:px-6 lg:px-8 lg:pt-22">
+      {/* Wide full-bleed fluid workspace canvas — eliminates wasted side margins */}
+      <main className="mx-auto w-full max-w-[1480px] px-5 pb-32 pt-8 sm:px-8 lg:px-10">
         {children}
 
-        <footer className="no-print mt-12 text-center font-mono text-[0.65rem] uppercase tracking-[0.1em] text-ink-muted">
-          BioMind is a research-support platform · Not a clinical diagnostic tool · Press{" "}
-          <kbd className="rounded border border-line bg-surface-muted px-1 py-0.5 text-ink-secondary">⌘K</kbd>{" "}
-          to jump anywhere
+        <footer className="no-print mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-line-subtle pt-5 font-mono text-[0.64rem] uppercase tracking-[0.11em] text-ink-muted">
+          <span>Research Use Only — not a clinical diagnostic tool</span>
+          <span>
+            Press{" "}
+            <kbd className="rounded border border-line bg-surface-muted px-1.5 py-0.5 text-ink-secondary">
+              ⌘K
+            </kbd>{" "}
+            to search or jump anywhere
+          </span>
         </footer>
       </main>
 
-      {/* Floating Spatial Instrument Dock (Bottom Center) */}
+      {/* Clear Apple-style Liquid Glass Floating Bottom Dock */}
       <nav
         aria-label="Primary workspace dock"
-        className="no-print pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-3"
+        className="no-print pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center px-3"
       >
-        <div
-          className="bm-glass-panel pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-line p-1.5"
-          style={{ boxShadow: "var(--bm-shadow-elevated)" }}
-        >
+        <div className="bm-liquid-glass pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full p-1.5">
           {DOCK_ITEMS.map((item) => {
             const active = page === item.id || (page === "report" && reportReturnPage === item.id);
             const badge = badgeFor(item.id);
@@ -413,16 +417,16 @@ export function AppShell({
                 type="button"
                 onClick={() => onNavigate(item.id)}
                 aria-current={active ? "page" : undefined}
-                className={`relative flex shrink-0 cursor-pointer items-center gap-2 rounded-full px-3.5 py-2 text-xs font-medium transition ${
+                className={`relative z-10 flex shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-xs font-medium transition duration-200 ${
                   active
-                    ? "bg-brand text-brand-ink-on shadow-sm"
-                    : "text-ink-secondary hover:bg-surface-muted hover:text-ink"
+                    ? "bm-liquid-pill-active font-semibold"
+                    : "text-ink/85 hover:bg-white/10 hover:text-ink"
                 }`}
               >
-                {item.icon(`size-4 ${active ? "text-brand-ink-on" : "text-ink-muted"}`)}
+                {item.icon("size-4")}
                 <span className={active ? "inline" : "hidden sm:inline"}>{item.label}</span>
                 {badge !== null && !active && (
-                  <span className="bm-tabular hidden rounded-full bg-surface-muted px-1.5 py-0.5 font-mono text-[0.62rem] text-ink-muted md:inline">
+                  <span className="bm-tabular hidden rounded-full bg-white/12 px-1.5 py-0.5 font-mono text-[0.62rem] text-ink/80 md:inline">
                     {badge}
                   </span>
                 )}
@@ -435,10 +439,10 @@ export function AppShell({
               type="button"
               onClick={() => onNavigate("report")}
               aria-current={page === "report" ? "page" : undefined}
-              className={`flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-medium transition ${
+              className={`relative z-10 flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium transition duration-200 ${
                 page === "report"
-                  ? "border-bio bg-bio-soft text-bio-ink"
-                  : "border-bio-border bg-bio-soft/50 text-bio-ink hover:bg-bio-soft"
+                  ? "bm-liquid-pill-active font-semibold"
+                  : "text-ink/85 hover:bg-white/10 hover:text-ink"
               }`}
             >
               <span className="size-1.5 rounded-full bg-bio" aria-hidden="true" />

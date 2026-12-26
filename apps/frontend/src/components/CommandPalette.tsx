@@ -114,10 +114,10 @@ export function CommandPalette({
         onClick={onClose}
         className="fixed inset-0 bg-black/65 backdrop-blur-sm"
       />
-      <div className="bm-card-glow relative z-10 w-full max-w-xl overflow-hidden rounded-2xl">
+      <div className="bm-card-glow relative z-10 w-full max-w-2xl overflow-hidden rounded-3xl">
         <div className="bm-accent-rule w-full" aria-hidden="true" />
-        <div className="flex items-center gap-3 border-b border-line-subtle px-4 py-3.5">
-          <svg className="size-4 text-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <div className="flex items-center gap-3.5 border-b border-line-subtle px-5 py-4.5">
+          <svg className="size-5 text-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <circle cx="11" cy="11" r="7" />
             <path strokeLinecap="round" d="m20 20-3.5-3.5" />
           </svg>
@@ -128,17 +128,17 @@ export function CommandPalette({
               setQuery(e.target.value);
               setActiveIdx(0);
             }}
-            placeholder="Jump to a module, start an analysis, or open a report…"
-            className="flex-1 bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
+            placeholder="Search reports, jump to a module, or start an analysis…"
+            className="flex-1 bg-transparent text-base text-ink placeholder:text-ink-muted focus:outline-none"
           />
-          <kbd className="rounded border border-line bg-surface-muted px-1.5 py-0.5 font-mono text-[0.65rem] text-ink-muted">
+          <kbd className="rounded-md border border-line bg-surface-muted px-2 py-1 font-mono text-[0.68rem] text-ink-muted">
             ESC
           </kbd>
         </div>
 
-        <ul className="max-h-80 overflow-y-auto p-2">
+        <ul className="max-h-[26rem] overflow-y-auto p-3">
           {filtered.length === 0 ? (
-            <li className="px-4 py-8 text-center text-xs text-ink-muted">No matching commands.</li>
+            <li className="px-4 py-10 text-center text-sm text-ink-muted">No matching commands.</li>
           ) : (
             filtered.map((item, idx) => {
               const selected = idx === activeIdx;
@@ -151,20 +151,20 @@ export function CommandPalette({
                       item.action();
                       onClose();
                     }}
-                    className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-left transition ${
+                    className={`flex w-full cursor-pointer items-center justify-between gap-4 rounded-xl px-4 py-3.5 text-left transition ${
                       selected
                         ? "bg-brand-soft text-brand-ink ring-1 ring-brand-soft-border"
                         : "text-ink-secondary hover:bg-surface-muted"
                     }`}
                   >
                     <div className="min-w-0">
-                      <div className="font-mono text-[0.6rem] uppercase tracking-[0.12em] text-ink-muted">
+                      <div className="font-mono text-[0.65rem] uppercase tracking-[0.12em] text-ink-muted">
                         {item.group}
                       </div>
-                      <div className="truncate text-sm font-medium text-ink">{item.label}</div>
+                      <div className="truncate text-[0.95rem] font-medium text-ink">{item.label}</div>
                     </div>
                     {item.hint && (
-                      <span className="shrink-0 rounded bg-surface-muted px-2 py-0.5 font-mono text-[0.66rem] text-ink-muted">
+                      <span className="shrink-0 rounded-md bg-surface-muted px-2.5 py-1 font-mono text-[0.7rem] text-ink-muted">
                         {item.hint}
                       </span>
                     )}

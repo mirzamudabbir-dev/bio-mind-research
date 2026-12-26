@@ -20,6 +20,16 @@ const STATUS_STYLE: Record<string, string> = {
   cancelled: "border-line bg-surface-muted text-ink-muted",
 };
 
+/**
+ * Ensures honorific titles like "Dr." or "Prof." stay glued to the name
+ * on the same line no matter the length of the name.
+ */
+function formatGreetingName(raw: string): string {
+  return raw
+    .trim()
+    .replace(/\b(Dr|Prof|Mr|Ms|Mrs)\.\s+/gi, "$1.\u00A0");
+}
+
 export function OverviewDashboard({
   displayName,
   history,
@@ -33,52 +43,37 @@ export function OverviewDashboard({
   const completedCount = history.filter((h) => h.status === "completed").length;
   const activeCount = history.filter((h) => h.status === "running" || h.status === "queued").length;
   const totalChunks = documents.reduce((acc, d) => acc + (d.chunk_count || 0), 0);
-  const recent = history.slice(0, 5);
+  const recent = history.slice(0, 6);
+  const gluedName = formatGreetingName(displayName);
 
   return (
     <div className="bm-animate-in space-y-6">
-      {/* Hero Banner with live mini 3D helix */}
+      {/* Wide Editorial Hero — single primary CTA, honorific glued to name */}
       <section className="bm-card-glow overflow-hidden rounded-3xl">
         <div className="bm-accent-rule w-full" aria-hidden="true" />
-        <div className="relative grid items-center gap-6 p-6 sm:p-8 lg:grid-cols-12">
-          <div className="relative z-10 space-y-4 lg:col-span-8">
-            <div className="inline-flex items-center gap-2 rounded-full border border-brand-soft-border bg-brand-soft px-3 py-1 font-mono text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-brand-ink">
-              <span className="bm-live-dot size-1.5 rounded-full bg-bio" aria-hidden="true" />
-              BioMind Genomic Workspace
-            </div>
-            <h2 className="bm-display text-3xl font-bold leading-tight tracking-[-0.03em] text-ink sm:text-4xl">
-              Welcome back, {displayName}.
-            </h2>
-            <p className="max-w-[60ch] text-sm leading-relaxed text-ink-secondary sm:text-base">
-              Launch an evidence-backed DNA sequence, variant, or combined investigation—grounded
-              in assembly-checked annotations and your indexed literature corpus.
+        <div className="relative grid items-center gap-6 p-6 sm:p-9 lg:grid-cols-12">
+          <div className="relative z-10 space-y-4 lg:col-span-7">
+            <h1 className="bm-display text-3xl font-bold leading-[1.12] tracking-[-0.03em] text-ink sm:text-4xl xl:text-[2.75rem]">
+              Welcome back,{" "}
+              <span className="whitespace-nowrap">{gluedName}.</span>
+            </h1>
+            <p className="max-w-[62ch] text-sm leading-relaxed text-ink-secondary sm:text-base">
+              Run evidence-backed DNA sequence, variant, or combined investigations grounded in
+              assembly-checked annotations and your literature corpus.
             </p>
-            <div className="flex flex-wrap gap-3 pt-1">
+            <div className="pt-1">
               <button
                 type="button"
                 onClick={() => onStartMode("sequence")}
-                className="bm-btn-primary cursor-pointer rounded-xl px-5 py-2.5 text-sm font-semibold"
+                className="bm-btn-primary inline-flex cursor-pointer items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold"
               >
-                Analyze DNA Sequence
-              </button>
-              <button
-                type="button"
-                onClick={() => onStartMode("variant")}
-                className="bm-btn-secondary cursor-pointer rounded-xl px-4 py-2.5 text-sm font-medium"
-              >
-                Inspect Genetic Variant
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate("knowledge")}
-                className="bm-btn-secondary cursor-pointer rounded-xl px-4 py-2.5 text-sm font-medium"
-              >
-                Upload Papers
+                <span>Start Analysis</span>
+                <span aria-hidden="true">→</span>
               </button>
             </div>
           </div>
 
-          <div className="relative hidden h-56 overflow-hidden rounded-2xl border border-line bg-[#07080B] lg:col-span-4 lg:block">
+          <div className="relative hidden h-56 overflow-hidden rounded-2xl border border-line bg-[#07080B] lg:col-span-5 lg:block">
             <img
               src="/dna-studio.jpg"
               alt=""
@@ -97,55 +92,89 @@ export function OverviewDashboard({
         </div>
       </section>
 
-      {/* KPI Metrics Row */}
+      {/* KPI Metrics Row — Upload Papers tucked calmly inside Indexed Papers */}
       <section aria-label="Workspace metrics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          {
-            label: "Total Runs",
-            value: history.length,
-            sub: activeCount > 0 ? `${activeCount} active now` : "All jobs settled",
-            accent: "bg-brand",
-          },
-          {
-            label: "Completed Reports",
-            value: completedCount,
-            sub: history.length > 0 ? `${Math.round((completedCount / history.length) * 100)}% completion rate` : "Ready for first run",
-            accent: "bg-bio",
-          },
-          {
-            label: "Team Projects",
-            value: projects.length,
-            sub: "Shared lab workspaces",
-            accent: "bg-neural",
-          },
-          {
-            label: "Indexed Papers",
-            value: documents.length,
-            sub: `${totalChunks.toLocaleString()} searchable chunks`,
-            accent: "bg-warning",
-          },
-        ].map((kpi) => (
-          <div key={kpi.label} className="bm-card rounded-2xl p-5 transition hover:border-line-input">
+        <div className="bm-card rounded-2xl p-5 transition hover:border-line-input">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-ink-muted">
+              Total Runs
+            </span>
+            <span className="size-2 rounded-full bg-brand" aria-hidden="true" />
+          </div>
+          <div className="bm-display bm-tabular mt-2 text-3xl font-bold tracking-tight text-ink">
+            {history.length}
+          </div>
+          <p className="mt-1 text-xs text-ink-muted">
+            {activeCount > 0 ? `${activeCount} active now` : "All jobs settled"}
+          </p>
+        </div>
+
+        <div className="bm-card rounded-2xl p-5 transition hover:border-line-input">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-ink-muted">
+              Completed Reports
+            </span>
+            <span className="size-2 rounded-full bg-bio" aria-hidden="true" />
+          </div>
+          <div className="bm-display bm-tabular mt-2 text-3xl font-bold tracking-tight text-ink">
+            {completedCount}
+          </div>
+          <p className="mt-1 text-xs text-ink-muted">
+            {history.length > 0
+              ? `${Math.round((completedCount / history.length) * 100)}% completion rate`
+              : "Ready for first run"}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onNavigate("projects")}
+          className="bm-card cursor-pointer rounded-2xl p-5 text-left transition hover:border-line-input"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-ink-muted">
+              Team Projects
+            </span>
+            <span className="size-2 rounded-full bg-neural" aria-hidden="true" />
+          </div>
+          <div className="bm-display bm-tabular mt-2 text-3xl font-bold tracking-tight text-ink">
+            {projects.length}
+          </div>
+          <p className="mt-1 text-xs text-ink-muted">Shared lab workspaces</p>
+        </button>
+
+        {/* Upload Papers placed calmly inside Literature Corpus card */}
+        <div className="bm-card flex flex-col justify-between rounded-2xl p-5 transition hover:border-line-input">
+          <div>
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-ink-muted">
-                {kpi.label}
+                Indexed Papers
               </span>
-              <span className={`size-2 rounded-full ${kpi.accent}`} aria-hidden="true" />
+              <span className="size-2 rounded-full bg-warning" aria-hidden="true" />
             </div>
             <div className="bm-display bm-tabular mt-2 text-3xl font-bold tracking-tight text-ink">
-              {kpi.value}
+              {documents.length}
             </div>
-            <p className="mt-1 text-xs text-ink-muted">{kpi.sub}</p>
           </div>
-        ))}
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <span className="text-xs text-ink-muted">{totalChunks.toLocaleString()} chunks</span>
+            <button
+              type="button"
+              onClick={() => onNavigate("knowledge")}
+              className="cursor-pointer rounded-lg border border-line bg-surface-subtle px-2.5 py-1 font-mono text-[0.66rem] font-medium text-ink transition hover:border-brand hover:text-brand-ink"
+            >
+              + Upload
+            </button>
+          </div>
+        </div>
       </section>
 
-      {/* Quick-Launch Modes */}
+      {/* Quick-Launch Mode Cards */}
       <section className="space-y-3">
         <div className="flex items-baseline justify-between gap-2">
-          <h3 className="bm-display text-base font-semibold tracking-tight text-ink">
-            Start a Research Mode
-          </h3>
+          <h2 className="bm-display text-base font-semibold tracking-tight text-ink">
+            Input Modes
+          </h2>
           <span className="font-mono text-[0.65rem] uppercase tracking-[0.12em] text-ink-muted">
             Select Input Contract
           </span>
@@ -187,26 +216,26 @@ export function OverviewDashboard({
               >
                 {card.tag}
               </span>
-              <h4 className="bm-display mt-3 text-lg font-semibold text-ink group-hover:text-brand-ink">
+              <h3 className="bm-display mt-3 text-lg font-semibold text-ink group-hover:text-brand-ink">
                 {card.title}
-              </h4>
+              </h3>
               <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">{card.desc}</p>
               <span className="mt-4 inline-flex items-center gap-1.5 font-mono text-xs font-medium text-brand-ink">
-                Launch <span aria-hidden="true" className="transition group-hover:translate-x-1">→</span>
+                Open mode <span aria-hidden="true" className="transition group-hover:translate-x-1">→</span>
               </span>
             </button>
           ))}
         </div>
       </section>
 
-      {/* Recent Activity + Architecture Strip */}
+      {/* Recent Activity + Active Pipeline Stack */}
       <div className="grid gap-6 xl:grid-cols-12">
         <section className="bm-card rounded-2xl p-6 xl:col-span-8">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="bm-display text-base font-semibold tracking-tight text-ink">
+              <h2 className="bm-display text-base font-semibold tracking-tight text-ink">
                 Recent Research Runs
-              </h3>
+              </h2>
               <p className="text-xs text-ink-muted">Latest activity across personal and project scopes</p>
             </div>
             <button
@@ -222,7 +251,7 @@ export function OverviewDashboard({
             <div className="mt-4 rounded-xl border border-dashed border-line bg-surface-subtle/50 p-6 text-center">
               <p className="text-sm font-medium text-ink">No research runs yet</p>
               <p className="mt-1 text-xs text-ink-muted">
-                Start your first DNA sequence or variant analysis to build your archive.
+                Click Start Analysis above to build your research archive.
               </p>
             </div>
           ) : (
@@ -269,35 +298,45 @@ export function OverviewDashboard({
           )}
         </section>
 
-        <section className="bm-card rounded-2xl p-6 xl:col-span-4">
-          <p className="font-mono text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-bio-ink">
-            Active Stack
-          </p>
-          <h3 className="bm-display mt-1 text-base font-semibold tracking-tight text-ink">
-            Verified Pipeline
-          </h3>
-          <ul className="mt-4 space-y-2.5 text-xs">
-            {[
-              { name: "DNABERT-2 117M", role: "Sequence representation", dot: "bg-bio" },
-              { name: "BGE-small-en-v1.5", role: "Dense embeddings", dot: "bg-brand" },
-              { name: "PostgreSQL + pgvector", role: "FTS + vector hybrid store", dot: "bg-brand" },
-              { name: "RRF + BGE-reranker", role: "Fusion & cross-encoding", dot: "bg-neural" },
-              { name: "Qwen3-0.6B", role: "Report synthesis baseline", dot: "bg-warning" },
-            ].map((mod) => (
-              <li
-                key={mod.name}
-                className="flex items-center justify-between gap-2 rounded-xl border border-line-subtle bg-surface-subtle/60 px-3.5 py-2.5"
-              >
-                <div className="flex items-center gap-2.5">
-                  <span className={`size-2 rounded-full ${mod.dot}`} aria-hidden="true" />
-                  <div>
-                    <div className="font-mono text-[0.75rem] font-semibold text-ink">{mod.name}</div>
-                    <div className="text-[0.68rem] text-ink-muted">{mod.role}</div>
+        <section className="bm-card flex flex-col justify-between rounded-2xl p-6 xl:col-span-4">
+          <div>
+            <p className="font-mono text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-bio-ink">
+              Active Stack
+            </p>
+            <h2 className="bm-display mt-1 text-base font-semibold tracking-tight text-ink">
+              Verified Pipeline
+            </h2>
+            <ul className="mt-4 space-y-2.5 text-xs">
+              {[
+                { name: "DNABERT-2 117M", role: "Sequence representation", dot: "bg-bio" },
+                { name: "BGE-small-en-v1.5", role: "Dense embeddings", dot: "bg-brand" },
+                { name: "PostgreSQL + pgvector", role: "FTS + vector hybrid store", dot: "bg-brand" },
+                { name: "RRF + BGE-reranker", role: "Fusion & cross-encoding", dot: "bg-neural" },
+                { name: "Qwen3-0.6B", role: "Report synthesis baseline", dot: "bg-warning" },
+              ].map((mod) => (
+                <li
+                  key={mod.name}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-line-subtle bg-surface-subtle/60 px-3.5 py-2.5"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className={`size-2 rounded-full ${mod.dot}`} aria-hidden="true" />
+                    <div>
+                      <div className="font-mono text-[0.75rem] font-semibold text-ink">{mod.name}</div>
+                      <div className="text-[0.68rem] text-ink-muted">{mod.role}</div>
+                    </div>
                   </div>
-                </div>
-              </li>
-            ))}
-          </ul>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigate("knowledge")}
+            className="bm-btn-secondary mt-5 w-full cursor-pointer rounded-xl py-2.5 text-xs font-medium"
+          >
+            Manage Literature &amp; Upload Papers →
+          </button>
         </section>
       </div>
     </div>

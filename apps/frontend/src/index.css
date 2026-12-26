@@ -406,11 +406,132 @@
   }
 }
 
-/* Smoked / frosted optical glass panels */
+/* Smoked / frosted optical glass panels (for content cards where reading legibility wins) */
 .bm-glass-panel {
   background-color: var(--bm-glass);
   backdrop-filter: blur(22px) saturate(110%);
   -webkit-backdrop-filter: blur(22px) saturate(110%);
+}
+
+/*
+ * TRUE Clear Liquid Glass (Apple iOS 26 / macOS Tahoe inspired):
+ * Ultra-low base tint, low-blur high-saturation refraction, specular Fresnel rim,
+ * inner top bevel highlight, and curved lens reflection sheen.
+ */
+.bm-liquid-glass {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.045) 52%,
+    rgba(255, 255, 255, 0.085) 100%
+  );
+  backdrop-filter: blur(11px) saturate(195%) brightness(1.12) contrast(1.06);
+  -webkit-backdrop-filter: blur(11px) saturate(195%) brightness(1.12) contrast(1.06);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.52),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.14),
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.18),
+    inset -1px 0 0 0 rgba(255, 255, 255, 0.12),
+    0 18px 44px -12px rgba(0, 0, 0, 0.58),
+    0 4px 14px -2px rgba(0, 0, 0, 0.28);
+}
+
+.bm-liquid-glass::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.26) 0%,
+    rgba(255, 255, 255, 0.05) 38%,
+    transparent 52%,
+    rgba(255, 255, 255, 0.06) 100%
+  );
+}
+
+.bm-liquid-pill-active {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0.16) 100%
+  );
+  color: #FFFFFF;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.15),
+    0 4px 14px -4px rgba(0, 0, 0, 0.45);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bm-liquid-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.52) 0%,
+    rgba(255, 255, 255, 0.22) 52%,
+    rgba(255, 255, 255, 0.34) 100%
+  );
+  backdrop-filter: blur(11px) saturate(185%) brightness(1.06) contrast(1.04);
+  -webkit-backdrop-filter: blur(11px) saturate(185%) brightness(1.06) contrast(1.04);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow:
+    inset 0 1.5px 0 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 0 rgba(14, 17, 22, 0.08),
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.62),
+    inset -1px 0 0 0 rgba(255, 255, 255, 0.48),
+    0 16px 40px -12px rgba(14, 17, 22, 0.20),
+    0 4px 12px -2px rgba(14, 17, 22, 0.08);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bm-liquid-glass::before {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.55) 0%,
+    rgba(255, 255, 255, 0.10) 40%,
+    transparent 56%,
+    rgba(255, 255, 255, 0.14) 100%
+  );
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) .bm-liquid-pill-active {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(255, 255, 255, 0.54) 100%
+  );
+  color: #0E1116;
+  text-shadow: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 3px 10px -2px rgba(14, 17, 22, 0.16);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bm-liquid-glass {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.52) 0%,
+      rgba(255, 255, 255, 0.22) 52%,
+      rgba(255, 255, 255, 0.34) 100%
+    );
+    backdrop-filter: blur(11px) saturate(185%) brightness(1.06) contrast(1.04);
+    -webkit-backdrop-filter: blur(11px) saturate(185%) brightness(1.06) contrast(1.04);
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    box-shadow:
+      inset 0 1.5px 0 0 rgba(255, 255, 255, 0.95),
+      inset 0 -1px 0 0 rgba(14, 17, 22, 0.08),
+      0 16px 40px -12px rgba(14, 17, 22, 0.20),
+      0 4px 12px -2px rgba(14, 17, 22, 0.08);
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .bm-liquid-pill-active {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.54) 100%);
+    color: #0E1116;
+    text-shadow: none;
+  }
 }
 
 .bm-card {
