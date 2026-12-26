@@ -5,6 +5,18 @@ import { ThemeToggle } from "./ThemeToggle";
 
 const AMBIENT_KEY = "biomind-ambient-dna";
 
+function detectShortcutLabel(): string | null {
+  if (typeof window === "undefined" || typeof navigator === "undefined") return null;
+  const ua = navigator.userAgent || "";
+  const isMobileUa = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+  const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
+  if (isMobileUa || isCoarsePointer) return null;
+
+  const navData = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const platform = (navData.userAgentData?.platform || navigator.platform || ua).toLowerCase();
+  return platform.includes("mac") ? "⌘K" : "Ctrl+K";
+}
+
 interface AppShellProps {
   page: NavPage;
   reportReturnPage: Exclude<NavPage, "report">;
@@ -112,6 +124,7 @@ export function AppShell({
   const [editName, setEditName] = useState(profile?.display_name ?? "");
   const [editInst, setEditInst] = useState(profile?.institution ?? "");
   const [saving, setSaving] = useState(false);
+  const [shortcutLabel, setShortcutLabel] = useState<string | null>(() => detectShortcutLabel());
   const [ambientDna, setAmbientDna] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(AMBIENT_KEY) !== "0";
@@ -120,6 +133,13 @@ export function AppShell({
     }
   });
   const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(pointer: coarse)");
+    const update = () => setShortcutLabel(detectShortcutLabel());
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
 
   const toggleAmbientDna = () => {
     setAmbientDna((prev) => {
@@ -242,7 +262,7 @@ export function AppShell({
           <button
             type="button"
             onClick={onOpenPalette}
-            title="Search & jump (Ctrl/Cmd + K)"
+            title={shortcutLabel ? `Search & jump (${shortcutLabel})` : "Search & jump"}
             className="bm-liquid-glass inline-flex h-9 cursor-pointer items-center gap-2.5 rounded-full px-3.5 text-[0.8125rem] font-medium text-ink/90 transition hover:text-ink"
           >
             <svg className="relative z-10 size-3.5 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -250,9 +270,11 @@ export function AppShell({
               <path strokeLinecap="round" d="m20 20-3.5-3.5" />
             </svg>
             <span className="relative z-10 hidden sm:inline">Search</span>
-            <kbd className="relative z-10 hidden rounded-md border border-line bg-surface-muted/60 px-1.5 py-0.5 font-mono text-[0.62rem] font-normal leading-none text-ink-muted sm:inline">
-              ⌘K
-            </kbd>
+            {shortcutLabel && (
+              <kbd className="relative z-10 hidden rounded-md border border-line bg-surface-muted/60 px-1.5 py-0.5 font-mono text-[0.62rem] font-normal leading-none text-ink-muted sm:inline">
+                {shortcutLabel}
+              </kbd>
+            )}
           </button>
 
           {(profile || userEmail) && (
@@ -403,9 +425,11 @@ export function AppShell({
             className="inline-flex cursor-pointer items-center gap-1.5 text-ink-muted transition hover:text-ink"
           >
             <span>Quick jump</span>
-            <kbd className="rounded border border-line bg-surface-subtle px-1.5 py-0.5 font-mono text-[0.65rem] text-ink-secondary">
-              ⌘K
-            </kbd>
+            {shortcutLabel && (
+              <kbd className="rounded border border-line bg-surface-subtle px-1.5 py-0.5 font-mono text-[0.65rem] text-ink-secondary">
+                {shortcutLabel}
+              </kbd>
+            )}
           </button>
         </footer>
       </main>
