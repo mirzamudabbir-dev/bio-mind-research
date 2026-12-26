@@ -27,6 +27,7 @@ export function ProjectsPanel({
   const [error, setError] = useState<string | null>(null);
 
   const [selected, setSelected] = useState<ProjectDetail | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"editor" | "viewer">("editor");
   const [inviteNotice, setInviteNotice] = useState<string | null>(null);
@@ -55,10 +56,13 @@ export function ProjectsPanel({
   const openProject = async (id: number) => {
     setError(null);
     setInviteNotice(null);
+    setLoadingDetail(true);
     try {
       setSelected(await fetchProjectDetail(id));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load project.");
+    } finally {
+      setLoadingDetail(false);
     }
   };
 
@@ -83,118 +87,167 @@ export function ProjectsPanel({
   };
 
   return (
-    <div className="space-y-6">
-      <section className="bm-card rounded-2xl p-6">
-        <p className="font-mono text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-bio-ink">
-          Collaboration
-        </p>
-        <h2 className="mt-1 text-lg font-semibold tracking-tight text-ink">
-          Create a Team Project
-        </h2>
-        <p className="mt-1 text-sm text-ink-secondary">
-          Projects let multiple teammates share research runs, reports, and uploaded papers privately.
-        </p>
+    <div className="bm-animate-in space-y-6">
+      <section className="bm-card-glow overflow-hidden rounded-2xl">
+        <div className="bm-accent-rule w-full" aria-hidden="true" />
+        <div className="p-6">
+          <p className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-neural">
+            Collaborative Labs
+          </p>
+          <h2 className="bm-display mt-0.5 text-xl font-bold tracking-tight text-ink">
+            Create a Team Project
+          </h2>
+          <p className="mt-1 max-w-[66ch] text-sm text-ink-secondary">
+            Share research runs, verification dossiers, and private literature corpora with lab collaborators.
+          </p>
 
-        {error && (
-          <div
-            role="alert"
-            className="mt-4 flex items-start gap-2 rounded-lg border border-danger-border bg-danger-soft p-3 text-sm text-danger"
-          >
-            <span aria-hidden="true" className="font-semibold">
-              !
-            </span>
-            <span>{error}</span>
-          </div>
-        )}
+          {error && (
+            <div
+              role="alert"
+              className="mt-4 flex items-start gap-2 rounded-xl border border-danger-border bg-danger-soft p-3 text-sm text-danger"
+            >
+              <span aria-hidden="true" className="font-bold">!</span>
+              <span>{error}</span>
+            </div>
+          )}
 
-        <form onSubmit={handleCreate} className="mt-4 grid gap-3 sm:grid-cols-3">
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Project name (e.g. TP53 Lab Study)"
-            className="rounded-lg border border-line-input bg-surface px-3.5 py-2 text-sm text-ink transition hover:border-line-input-hover"
-          />
-          <input
-            type="text"
-            value={desc}
-            onChange={(e) => setDesc(e.target.value)}
-            placeholder="Short note (optional)"
-            className="rounded-lg border border-line-input bg-surface px-3.5 py-2 text-sm text-ink transition hover:border-line-input-hover"
-          />
-          <button
-            type="submit"
-            disabled={busy}
-            className="bm-btn-primary rounded-lg px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {busy ? "Creating…" : "Create Project"}
-          </button>
-        </form>
+          <form onSubmit={handleCreate} className="mt-5 grid gap-3 sm:grid-cols-12">
+            <div className="sm:col-span-5">
+              <label htmlFor="proj-name" className="visually-hidden">
+                Project name
+              </label>
+              <input
+                id="proj-name"
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Project name (e.g. TP53 Lab Study)"
+                className="bm-input"
+              />
+            </div>
+            <div className="sm:col-span-5">
+              <label htmlFor="proj-desc" className="visually-hidden">
+                Short note (optional)
+              </label>
+              <input
+                id="proj-desc"
+                type="text"
+                value={desc}
+                onChange={(e) => setDesc(e.target.value)}
+                placeholder="Short description (optional)"
+                className="bm-input"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={busy}
+              className="bm-btn-primary cursor-pointer rounded-xl px-4 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-2"
+            >
+              {busy ? "Creating…" : "Create"}
+            </button>
+          </form>
+        </div>
       </section>
 
-      <div className="grid gap-5 md:grid-cols-3">
-        <div className="space-y-2.5 md:col-span-1">
-          <h3 className="font-mono text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-ink-muted">
-            Your Projects ({projects.length})
-          </h3>
+      <div className="grid gap-5 lg:grid-cols-12">
+        <div className="space-y-3 lg:col-span-4">
+          <div className="flex items-center justify-between px-1">
+            <h3 className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+              Workspaces ({projects.length})
+            </h3>
+          </div>
           {projects.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-line-input/60 bg-surface/60 p-4 text-sm text-ink-muted">
+            <div className="rounded-2xl border border-dashed border-line bg-surface-subtle/40 p-6 text-center text-sm text-ink-muted">
               No projects yet. Create one above to collaborate with teammates.
-            </p>
+            </div>
           ) : (
-            projects.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => openProject(p.id)}
-                className={`w-full rounded-xl border p-4 text-left transition ${
-                  selected?.id === p.id
-                    ? "border-brand bg-brand-soft/75 ring-1 ring-brand"
-                    : "border-line bg-surface hover:border-line-input hover:bg-surface-subtle"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-ink">{p.name}</span>
-                  <span className="rounded-full border border-line bg-surface-muted px-2 py-0.5 font-mono text-[0.7rem] font-medium capitalize text-ink-secondary">
-                    {p.role}
-                  </span>
-                </div>
-                <p className="bm-tabular mt-1.5 font-mono text-xs text-ink-muted">
-                  {p.member_count} member(s) · {p.session_count} run(s) · {p.document_count} paper(s)
-                </p>
-              </button>
-            ))
+            projects.map((p) => {
+              const active = selected?.id === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => openProject(p.id)}
+                  className={`w-full cursor-pointer rounded-2xl border p-4 text-left transition ${
+                    active
+                      ? "border-brand bg-brand-soft ring-1 ring-brand"
+                      : "border-line bg-surface hover:border-line-input-hover hover:bg-surface-subtle"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="bm-display text-sm font-bold text-ink">{p.name}</span>
+                    <span className="rounded-md border border-line bg-surface-muted px-2 py-0.5 font-mono text-[0.64rem] font-semibold uppercase text-ink-secondary">
+                      {p.role}
+                    </span>
+                  </div>
+                  {p.description && (
+                    <p className="mt-1 line-clamp-2 text-xs text-ink-muted">{p.description}</p>
+                  )}
+                  <div className="bm-tabular mt-3 flex flex-wrap gap-3 font-mono text-[0.68rem] text-ink-muted">
+                    <span>{p.member_count} members</span>
+                    <span>{p.session_count} runs</span>
+                    <span>{p.document_count} papers</span>
+                  </div>
+                </button>
+              );
+            })
           )}
         </div>
 
-        <div className="md:col-span-2">
-          {!selected ? (
-            <div className="bm-card rounded-2xl p-6 text-sm text-ink-muted">
-              Select a project on the left to manage teammates and view shared research.
+        <div className="lg:col-span-8">
+          {loadingDetail ? (
+            <div className="bm-card rounded-2xl p-8 text-center font-mono text-xs uppercase tracking-[0.1em] text-ink-muted">
+              Loading project workspace…
+            </div>
+          ) : !selected ? (
+            <div className="bm-card rounded-2xl border-dashed p-10 text-center">
+              <p className="bm-display text-base font-semibold text-ink">Select a project workspace</p>
+              <p className="mt-1 text-xs text-ink-muted">
+                Choose a project on the left to manage teammates, shared papers, and research runs.
+              </p>
             </div>
           ) : (
-            <div className="bm-card space-y-5 rounded-2xl p-6">
-              <div>
-                <h3 className="bm-serif-display text-xl font-semibold text-ink">{selected.name}</h3>
-                {selected.description && (
-                  <p className="mt-1 text-sm text-ink-secondary">{selected.description}</p>
-                )}
+            <div className="bm-card space-y-6 rounded-2xl p-6">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line-subtle pb-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="bm-display text-2xl font-bold tracking-tight text-ink">
+                      {selected.name}
+                    </h3>
+                    <span className="rounded-full border border-brand-soft-border bg-brand-soft px-2.5 py-0.5 font-mono text-[0.65rem] font-semibold uppercase text-brand-ink">
+                      {selected.role}
+                    </span>
+                  </div>
+                  {selected.description && (
+                    <p className="mt-1.5 text-sm text-ink-secondary">{selected.description}</p>
+                  )}
+                </div>
+                <div className="bm-tabular flex gap-2 font-mono text-xs text-ink-muted">
+                  <span className="rounded-lg border border-line bg-surface-subtle px-2.5 py-1">
+                    {selected.members.length} members
+                  </span>
+                  <span className="rounded-lg border border-line bg-surface-subtle px-2.5 py-1">
+                    {selected.documents.length} papers
+                  </span>
+                  <span className="rounded-lg border border-line bg-surface-subtle px-2.5 py-1">
+                    {selected.sessions.length} runs
+                  </span>
+                </div>
               </div>
 
+              {/* Members */}
               <div>
-                <h4 className="font-mono text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                <h4 className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-ink-muted">
                   Teammates
                 </h4>
-                <ul className="mt-2 divide-y divide-line-subtle text-sm">
+                <ul className="mt-2.5 divide-y divide-line-subtle text-sm">
                   {selected.members.map((m) => (
                     <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                       <div>
-                        <span className="font-medium text-ink">
-                          {m.display_name || m.email}
-                        </span>
-                        <span className="ml-2 text-xs text-ink-muted">{m.email}</span>
+                        <span className="font-medium text-ink">{m.display_name || m.email}</span>
+                        <span className="ml-2 font-mono text-xs text-ink-muted">{m.email}</span>
                       </div>
-                      <span className="rounded-full border border-line bg-surface-subtle px-2.5 py-0.5 font-mono text-[0.7rem] capitalize text-ink-secondary">
+                      <span className="rounded-full border border-line bg-surface-subtle px-2.5 py-0.5 font-mono text-[0.66rem] capitalize text-ink-secondary">
                         {m.role} · {m.status}
                       </span>
                     </li>
@@ -207,21 +260,21 @@ export function ProjectsPanel({
                       type="email"
                       value={inviteEmail}
                       onChange={(e) => setInviteEmail(e.target.value)}
-                      placeholder="teammate@example.com"
+                      placeholder="teammate@institution.edu"
                       required
-                      className="min-w-48 flex-1 rounded-lg border border-line-input bg-surface px-3.5 py-2 text-sm text-ink transition hover:border-line-input-hover"
+                      className="bm-input min-w-52 flex-1"
                     />
                     <select
                       value={inviteRole}
                       onChange={(e) => setInviteRole(e.target.value as "editor" | "viewer")}
-                      className="rounded-lg border border-line-input bg-surface px-3 py-2 text-sm text-ink transition hover:border-line-input-hover"
+                      className="bm-input w-auto"
                     >
-                      <option value="editor">Editor (can run & upload)</option>
+                      <option value="editor">Editor (run &amp; upload)</option>
                       <option value="viewer">Viewer (read only)</option>
                     </select>
                     <button
                       type="submit"
-                      className="bm-btn-primary rounded-lg px-4 py-2 text-sm font-semibold"
+                      className="bm-btn-primary cursor-pointer rounded-xl px-4 py-2 text-sm font-semibold"
                     >
                       Invite
                     </button>
@@ -234,26 +287,57 @@ export function ProjectsPanel({
                 )}
               </div>
 
+              {/* Shared Documents (previously hidden!) */}
               <div className="border-t border-line-subtle pt-5">
-                <h4 className="font-mono text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-ink-muted">
-                  Shared Research Runs
+                <h4 className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+                  Shared Papers ({selected.documents.length})
+                </h4>
+                {selected.documents.length === 0 ? (
+                  <p className="mt-2 text-xs text-ink-muted">
+                    No papers uploaded to this project yet. Upload one under Knowledge Base and select this project.
+                  </p>
+                ) : (
+                  <ul className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                    {selected.documents.map((doc) => (
+                      <li
+                        key={doc.id}
+                        className="rounded-xl border border-line bg-surface-subtle/50 p-3 text-xs"
+                      >
+                        <div className="truncate font-semibold text-ink">{doc.source_key}</div>
+                        <div className="bm-tabular mt-1 flex items-center gap-2 font-mono text-[0.68rem] text-ink-muted">
+                          <span className="uppercase">{doc.source_type}</span>
+                          <span>·</span>
+                          <span>{doc.chunk_count} chunks</span>
+                          <span>·</span>
+                          <span className="capitalize text-bio-ink">{doc.ingestion_status}</span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {/* Shared Runs */}
+              <div className="border-t border-line-subtle pt-5">
+                <h4 className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+                  Shared Research Runs ({selected.sessions.length})
                 </h4>
                 {selected.sessions.length === 0 ? (
                   <p className="mt-2 text-xs text-ink-muted">
-                    No runs in this project yet. Pick this project in "New Research" to add one.
+                    No runs in this project yet. Choose this project in Analysis Workbench to add one.
                   </p>
                 ) : (
                   <ul className="mt-3 space-y-2.5">
                     {selected.sessions.map((s) => (
                       <li
                         key={s.research_id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-subtle/40 p-3.5 text-sm"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-subtle/50 p-3.5 text-sm"
                       >
-                        <div>
-                          <div className="font-medium text-ink">{s.research_question}</div>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-semibold text-ink">{s.research_question}</div>
                           <div className="mt-0.5 text-xs text-ink-muted">
                             <span className="bm-tabular font-mono">{s.research_id}</span> ·{" "}
-                            <span className="font-medium uppercase">{s.status}</span> · by{" "}
+                            <span className="font-mono uppercase">{s.status}</span> · by{" "}
                             {s.owner_name || "teammate"}
                           </div>
                         </div>
@@ -261,14 +345,14 @@ export function ProjectsPanel({
                           <button
                             type="button"
                             onClick={() => onReuseSession(s)}
-                            className="bm-btn-secondary rounded-lg px-3 py-1.5 text-xs font-medium"
+                            className="bm-btn-secondary cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium"
                           >
                             Reuse
                           </button>
                           <button
                             type="button"
                             onClick={() => onOpenReport(s.research_id)}
-                            className="bm-btn-primary rounded-lg px-3 py-1.5 text-xs font-medium"
+                            className="bm-btn-primary cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold"
                           >
                             Open
                           </button>
