@@ -17,7 +17,7 @@ A plain-language roadmap mapping what is **done**, what is **left**, what is **a
 - **Model cache:** Modal Volume `biomind-model-cache` *(~13 GB, ~\$1.17/month; also keeps `Qwen3-0.6B` cached as baseline)*
 - **Database & Auth:** Supabase PostgreSQL 17 + `pgvector` + FTS + Auth *(25 tables, all RLS-enabled, 0 unindexed FKs, 417 indexed chunks)*
 - **Storage & Queue:** Cloudflare R2 (`biomind-docs`) + Cloudflare Queues (`research-jobs` + DLQ)
-- **GitHub:** https://github.com/mirzamudabbir-dev/bio-mind-research *(latest pushed commit: `dcd5314`)*
+- **GitHub:** https://github.com/mirzamudabbir-dev/bio-mind-research *(branch: `main`)*
 - **Removed / forbidden:** **No Redis. No Celery.**
 
 ---
@@ -94,8 +94,9 @@ BioMind is **already MVP-complete** for a live demo, major project submission, o
   - [x] Confirmed green runs of `.github/workflows/ci.yml` on GitHub.
 
 ### B. Long-term research vision from Original PDF (explicitly future scope)
-- **Fine-tuning `DNABERT-2`:** task-specific classification head + LoRA, evaluated on a benchmark such as **GUE** (AUROC, AUPRC, F1, MCC, calibration).
-- **Fine-tuning `Qwen3-0.6B`:** LoRA on structured variant-evidence records, comparing `base`, `fine-tuned`, `base + RAG`, and `fine-tuned + RAG`.
+- [x] **Kaggle free-GPU LoRA fine-tuning scripts + 1-page guide (`experiments/kaggle/`, `docs/BioMind_Kaggle_FineTuning_Guide.pdf`):** Ready-to-run scripts for `DNABERT-2-117M` (LoRA + Triton fallback), `NT-v2-500M` (LoRA, exact same `promoter_all` split signature), and `Qwen/Qwen3-4B` (4-bit QLoRA, zero AlphaGenome data). Run on Kaggle T4 x2 (30 free hrs/week) → download `.zip` adapters to `data/adapters/` → upload to Modal Volume `biomind-model-cache`.
+- **Fine-tuning `DNABERT-2` & `NT-v2-500M` (execution & Modal upload pending):** Run Kaggle scripts, verify `eval_metrics.json`, upload adapters to Modal Volume, compare AUROC/AUPRC/F1/MCC/Brier side by side.
+- **Fine-tuning `Qwen3-4B` QLoRA (execution & Modal upload pending):** Run Kaggle script, compare `base` vs `fine-tuned` (`Qwen3-0.6B` baseline retained in cache), upload adapter to Modal Volume.
 - **Cross-modal DNA ↔ text fusion** (explicitly out of scope until trained and evaluated).
 - [x] **Modal L4 upgrade (`Qwen3-4B` + `NT-500M` + optional `AlphaGenome` v2 API):** Upgraded `run_gpu_worker_drain` from T4 (16 GB) to **NVIDIA L4 (24 GB)**, added pinned `Qwen/Qwen3-4B` (keeping `Qwen3-0.6B` cached as baseline), wired `InstaDeepAI/nucleotide-transformer-v2-500m-multi-species` (1024-dim separate space) alongside `DNABERT-2-117M`, and added optional `AlphaGenomeAdapter` (GRCh38 only, non-commercial research use only, gated on `ALPHAGENOME_API_KEY`).
 - **Larger biological models:**

@@ -27,6 +27,7 @@ wheels/
 data/private/
 data/uploads/
 data/artifacts/
+data/adapters/
 data/raw/
 
 # Frontend dependencies and build output
