@@ -703,9 +703,20 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
 
             if source_name == "AlphaGenome API (v2)":
                 scores = ann.get("scores") or []
+                sorted_scores = sorted(
+                    (s for s in scores if isinstance(s.get("raw_score"), (int, float))),
+                    key=lambda s: abs(float(s["raw_score"])),
+                    reverse=True,
+                )
+                top_parts = [
+                    f"{s.get('gene_name') or s.get('gene_id') or 'locus'} "
+                    f"({s.get('output_type') or 'RNA_SEQ'} raw_score={float(s['raw_score']):+.4f})"
+                    for s in sorted_scores[:3]
+                ]
+                detail = f"; top scores: {', '.join(top_parts)}" if top_parts else ""
                 computed.append(
                     f"AlphaGenome v2 ({ann.get('input_identifier')}, GRCh38): returned "
-                    f"{len(scores)} molecular/functional regulatory score row(s) "
+                    f"{len(scores)} molecular/functional regulatory score row(s){detail} "
                     "(non-commercial research only, https://alphagenome.google/terms; "
                     "not a clinical diagnosis and not for ML training)."
                 )
