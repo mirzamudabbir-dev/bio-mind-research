@@ -101,6 +101,12 @@ gpu_image = (
         "transformers>=4.51,<5",
         "uvicorn>=0.34,<1",
     )
+    .pip_install(
+        "alphagenome>=2.1.0",
+        "grpcio",
+        "pandas",
+        "pyarrow",
+    )
     .env(
         {
             "HF_HOME": HF_CACHE_DIR,
