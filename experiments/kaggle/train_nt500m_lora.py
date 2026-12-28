@@ -3,7 +3,8 @@
 Run on Kaggle (free tier, 30 hrs/week):
   Settings -> Accelerator: GPU T4 x2 (or GPU P100) | Internet: ON
   Cell 1:
-    !pip install -q "transformers>=4.51,<5" "peft>=0.14" "datasets>=3.0" \
+    !pip uninstall -y -q torchao
+    !pip install -q "transformers>=4.51,<5" "peft>=0.14,<0.18" "datasets>=3.0" \
         "scikit-learn>=1.5" "accelerate>=1.0" "huggingface-hub>=0.28"
   Cell 2:
     Paste this entire file (or upload & run `!python train_nt500m_lora.py`).

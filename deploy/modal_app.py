@@ -213,6 +213,54 @@ def run_gpu_worker_drain(max_messages: int = 10) -> dict[str, int]:
     image=gpu_image,
     volumes={MODELS_MOUNT: model_volume},
     secrets=[biomind_secret],
+    timeout=300,
+    min_containers=0,       # Scale-to-zero CPU ingestion ($0 idle, no GPU needed).
+    scaledown_window=30,
+    max_containers=2,
+    cpu=1.0,
+    memory=2048,
+)
+def ingest_literature_remote(job_id: str) -> dict:
+    """Process one literature_ingest job on CPU (R2 -> parse -> chunk -> BGE-small -> Postgres)."""
+    import sys
+
+    import psycopg
+
+    if "/root" not in sys.path:
+        sys.path.insert(0, "/root")
+
+    os.environ["HF_HOME"] = HF_CACHE_DIR
+    os.environ["BIOMIND_DEVICE"] = "cpu"
+    os.environ["BIOMIND_LOW_RAM"] = "false"
+
+    from apps.worker.app.job_runner import process_queue_message
+    from biomind.persistence import R2Config, R2Storage, build_r2_client
+    from biomind.persistence.jobs import PostgresJobStore
+    from biomind.rag.embeddings import BgeTextEmbedder
+    from biomind.rag.retrieval import PostgresRAGStore
+
+    database_url = os.environ["DATABASE_URL"].strip()
+    r2_cfg = R2Config.from_env()
+    r2_storage = R2Storage(build_r2_client(r2_cfg), r2_cfg.bucket_name)
+    embedder = BgeTextEmbedder(device="cpu", unload_after_use=False)
+
+    with psycopg.connect(database_url, connect_timeout=20) as conn:
+        result = process_queue_message(
+            lease_id=f"modal-cpu-{job_id}",
+            body={"job_id": job_id, "job_type": "literature_ingest"},
+            job_store=PostgresJobStore(conn),
+            r2_storage=r2_storage,
+            rag_store=PostgresRAGStore(conn),
+            embedder=embedder,
+            worker_id="biomind-cpu-ingest-1",
+        )
+    return {"job_id": result.job_id, "outcome": result.outcome}
+
+
+@app.function(
+    image=gpu_image,
+    volumes={MODELS_MOUNT: model_volume},
+    secrets=[biomind_secret],
     timeout=120,
     min_containers=0,       # Scale-to-zero CPU search ($0 idle, no GPU billing).
     scaledown_window=30,
@@ -306,7 +354,13 @@ def api():
 
     def publish_and_spawn(message: dict) -> None:
         q_client.push(message)
-        # Wake the scale-to-zero T4 worker on demand (never idle-poll a GPU).
+        if message.get("job_type") == "literature_ingest":
+            job_id = str(message.get("job_id") or "").strip()
+            if job_id:
+                # Cheap, fast CPU path for PDF/XML/TXT/MD indexing (no GPU needed).
+                ingest_literature_remote.spawn(job_id=job_id)
+                return
+        # Wake the scale-to-zero L4 GPU worker on demand (never idle-poll a GPU).
         run_gpu_worker_drain.spawn()
 
     r2_storage = None

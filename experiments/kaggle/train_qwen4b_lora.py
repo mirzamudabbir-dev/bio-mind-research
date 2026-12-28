@@ -3,7 +3,8 @@
 Run on Kaggle (free tier, 30 hrs/week):
   Settings -> Accelerator: GPU T4 x2 (16 GB VRAM) | Internet: ON
   Cell 1:
-    !pip install -q "transformers>=4.51,<5" "peft>=0.14" "bitsandbytes>=0.45" \
+    !pip uninstall -y -q torchao
+    !pip install -q "transformers>=4.51,<5" "peft>=0.14,<0.18" "bitsandbytes>=0.45" \
         "accelerate>=1.0" "datasets>=3.0"
   Cell 2:
     Paste this entire file (or upload & run `!python train_qwen4b_lora.py`).
