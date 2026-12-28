@@ -174,7 +174,7 @@ def prepare_models() -> dict[str, str]:
 
 @app.function(
     image=gpu_image,
-    gpu="L4",               # 24 GB VRAM: fits Qwen3-4B + NT-500M + DNABERT-2 + BGE + reranker.
+    gpu=["L4", "A10G"],     # 24 GB VRAM: prefer L4, fall back to A10G if L4 is constrained.
     cpu=2.0,
     memory=8192,
     volumes={MODELS_MOUNT: model_volume},
