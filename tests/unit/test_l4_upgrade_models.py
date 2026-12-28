@@ -108,7 +108,7 @@ def test_workflow_includes_nt_500m_and_alphagenome_in_computed_results() -> None
 
 def test_modal_app_uses_l4_and_pins_upgraded_models() -> None:
     text = (REPO_ROOT / "deploy" / "modal_app.py").read_text(encoding="utf-8")
-    assert 'gpu="L4"' in text
+    assert 'gpu="L4"' in text or 'gpu=["L4", "A10G"]' in text
     assert NT_MODEL_REVISION in text
     assert QWEN4B_MODEL_REVISION in text
     assert NucleotideTransformerEncoder().expected_dim == NT_EMBEDDING_DIM

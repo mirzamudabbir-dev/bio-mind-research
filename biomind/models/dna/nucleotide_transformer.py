@@ -56,7 +56,7 @@ class NucleotideTransformerEncoder:
         model_id: str = NT_MODEL_ID,
         revision: str = NT_MODEL_REVISION,
         device: str | None = None,
-        dtype_name: str = "float16",
+        dtype_name: str = "float32",  # NT-v2 custom RoPE layers keep FP32 buffers
         max_tokens: int = DEFAULT_NT_MAX_TOKENS,
         unload_after_use: bool | None = None,
     ) -> None:
