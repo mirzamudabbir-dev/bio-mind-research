@@ -25,6 +25,15 @@ interface ResearchQueueMessage {
 
 const CORS_METHODS = "GET,POST,PATCH,PUT,DELETE,OPTIONS";
 const CORS_HEADERS = "Authorization,Content-Type,X-Requested-With";
+const UPSTREAM_TIMEOUT_MS = 65_000;
+
+function fetchWithTimeout(input: string | Request, init?: RequestInit, timeoutMs = UPSTREAM_TIMEOUT_MS): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(input, { ...(init ?? {}), signal: controller.signal }).finally(() =>
+    clearTimeout(timer),
+  );
+}
 
 function resolveCorsOrigin(request: Request, env: Env): string {
   const reqOrigin = request.headers.get("origin") ?? "";
@@ -154,7 +163,7 @@ export default {
 
       let apiResp: Response;
       try {
-        apiResp = await fetch(`${env.FASTAPI_ORIGIN.replace(/\/$/, "")}/api/v1/research`, {
+        apiResp = await fetchWithTimeout(`${env.FASTAPI_ORIGIN.replace(/\/$/, "")}/api/v1/research`, {
           method: "POST",
           headers: forwardHeaders,
           body: JSON.stringify(body),
@@ -167,9 +176,10 @@ export default {
             message: err instanceof Error ? err.message : String(err),
           }),
         );
+        const isTimeout = err instanceof Error && err.name === "AbortError";
         return jsonResponse(
-          { error: "Could not reach FastAPI backend." },
-          502,
+          { error: isTimeout ? "FastAPI backend timed out." : "Could not reach FastAPI backend." },
+          isTimeout ? 504 : 502,
           request,
           env,
         );
@@ -232,7 +242,8 @@ export default {
         body: request.method === "GET" || request.method === "HEAD" ? null : request.body,
       });
       try {
-        const upstream = await fetch(proxyReq);
+        const timeoutMs = url.pathname === "/api/v1/literature/search" ? 95_000 : UPSTREAM_TIMEOUT_MS;
+        const upstream = await fetchWithTimeout(proxyReq, undefined, timeoutMs);
         return withCors(upstream, request, env);
       } catch (err) {
         console.log(
@@ -242,9 +253,10 @@ export default {
             message: err instanceof Error ? err.message : String(err),
           }),
         );
+        const isTimeout = err instanceof Error && err.name === "AbortError";
         return jsonResponse(
-          { error: "Could not reach FastAPI backend." },
-          502,
+          { error: isTimeout ? "FastAPI backend timed out." : "Could not reach FastAPI backend." },
+          isTimeout ? 504 : 502,
           request,
           env,
         );

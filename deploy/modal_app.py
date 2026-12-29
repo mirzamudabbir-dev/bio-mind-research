@@ -75,6 +75,7 @@ api_image = (
         "requests>=2.34.2",
         "uvicorn>=0.34,<1",
     )
+    .env({"BIOMIND_DEVICE": "cpu"})
     .add_local_dir("biomind", remote_path="/root/biomind", ignore=["**/__pycache__/**"])
     .add_local_dir("apps/api", remote_path="/root/apps/api", ignore=["**/__pycache__/**"])
     .add_local_dir("apps/worker", remote_path="/root/apps/worker", ignore=["**/__pycache__/**"])
@@ -438,29 +439,38 @@ def api():
     from apps.worker.app.queue_consumer import CloudflareQueueConfig, CloudflareQueuePullClient
     from biomind.auth import SupabaseTokenVerifier
     from biomind.persistence import R2Config, R2Storage, build_r2_client
+    from biomind.persistence.db import ThreadLocalConnection
     from biomind.persistence.jobs import PostgresJobStore
     from biomind.persistence.workspace import PostgresWorkspaceStore
     from biomind.rag.retrieval import PostgresRAGStore
 
-    # Force safe Linux/CUDA settings even if .env secret includes Mac-local values.
+    # Force safe Linux/CPU settings even if .env secret includes Mac-local values.
+    os.environ["BIOMIND_DEVICE"] = "cpu"
     os.environ["BIOMIND_CORS_ORIGINS"] = (
         "https://biomind-lab.pages.dev,http://localhost:5173,http://127.0.0.1:5173,"
         "https://biomind-edge-gateway.mirzamudabbir04.workers.dev"
     )
 
     database_url = os.environ["DATABASE_URL"].strip()
-    conn = psycopg.connect(database_url, autocommit=False)
+    conn = ThreadLocalConnection(database_url, connect_timeout=20, autocommit=False)
 
     q_client = CloudflareQueuePullClient(CloudflareQueueConfig.from_env())
 
     def publish_and_spawn(message: dict) -> None:
-        q_client.push(message)
         if message.get("job_type") == "literature_ingest":
             job_id = str(message.get("job_id") or "").strip()
             if job_id:
-                # Cheap, fast CPU path for PDF/XML/TXT/MD indexing (no GPU needed).
-                ingest_literature_remote.spawn(job_id=job_id)
-                return
+                try:
+                    # Cheap, fast CPU path for PDF/XML/TXT/MD indexing — do NOT push an
+                    # un-acked duplicate message onto the GPU Cloudflare Queue.
+                    ingest_literature_remote.spawn(job_id=job_id)
+                    return
+                except Exception:
+                    # Fall back to queue + worker drain if direct CPU spawn is unavailable.
+                    q_client.push(message)
+                    run_gpu_worker_drain.spawn()
+                    return
+        q_client.push(message)
         # Wake the scale-to-zero L4 GPU worker on demand (never idle-poll a GPU).
         run_gpu_worker_drain.spawn()
 

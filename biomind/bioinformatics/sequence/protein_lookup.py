@@ -250,9 +250,19 @@ class EbiHmmerProteinAdapter:
                 timeout=self.timeout_seconds,
             )
             status_code = getattr(sub, "status_code", 200)
+            if status_code == 429 or status_code >= 500:
+                raise ExternalServiceError(
+                    "EBI HMMER",
+                    f"Submit temporarily rejected with HTTP {status_code}.",
+                    retryable=True,
+                    status_code=status_code,
+                )
             if status_code >= 400:
                 raise ExternalServiceError(
-                    "EBI HMMER", f"Submit rejected with HTTP {status_code}.", retryable=status_code >= 500
+                    "EBI HMMER",
+                    f"Submit rejected with HTTP {status_code}.",
+                    retryable=False,
+                    status_code=status_code,
                 )
             sub_data = sub.json()
             uuid = (
@@ -277,9 +287,15 @@ class EbiHmmerProteinAdapter:
                 if r_code == 202:
                     self._sleep(self.poll_interval_seconds)
                     continue
+                if r_code == 429:
+                    self._sleep(min(self.poll_interval_seconds * 2.0, 8.0))
+                    continue
                 if r_code >= 400:
                     raise ExternalServiceError(
-                        "EBI HMMER", f"Result poll HTTP {r_code}.", retryable=r_code >= 500
+                        "EBI HMMER",
+                        f"Result poll HTTP {r_code}.",
+                        retryable=r_code >= 500,
+                        status_code=r_code,
                     )
                 data = res.json()
                 st = str(data.get("status") or "").upper()

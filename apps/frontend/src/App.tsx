@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
   cancelResearch,
@@ -26,14 +26,23 @@ import { AuthGate } from "./components/AuthGate";
 import { CommandPalette } from "./components/CommandPalette";
 import { DnaCardLoader } from "./components/DnaCardLoader";
 import { DnaSplash } from "./components/DnaSplash";
-import { HistoryPanel } from "./components/HistoryPanel";
-import { KnowledgeBasePanel } from "./components/KnowledgeBasePanel";
 import { OverviewDashboard } from "./components/OverviewDashboard";
-import { ProjectsPanel } from "./components/ProjectsPanel";
-import { ReportView } from "./components/ReportView";
 import { WorkbenchPanel, type CompareSeqDraft } from "./components/WorkbenchPanel";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import type { NavPage } from "./types";
+
+const HistoryPanel = lazy(() =>
+  import("./components/HistoryPanel").then((m) => ({ default: m.HistoryPanel })),
+);
+const KnowledgeBasePanel = lazy(() =>
+  import("./components/KnowledgeBasePanel").then((m) => ({ default: m.KnowledgeBasePanel })),
+);
+const ProjectsPanel = lazy(() =>
+  import("./components/ProjectsPanel").then((m) => ({ default: m.ProjectsPanel })),
+);
+const ReportView = lazy(() =>
+  import("./components/ReportView").then((m) => ({ default: m.ReportView })),
+);
 
 function parseHashRoute(): { page: NavPage; reportId: string | null } {
   const raw = window.location.hash.replace(/^#\/?/, "");
@@ -183,16 +192,18 @@ function WorkspaceShell({
   const loadWorkspaceData = async () => {
     if (!session) return;
     try {
-      const [me, projList, hist, docList] = await Promise.all([
+      const [me, projList, hist, docResult] = await Promise.all([
         fetchProfile(),
         fetchProjects(),
         fetchResearchHistory(),
-        fetchKnowledgeDocuments().catch(() => [] as KnowledgeDoc[]),
+        fetchKnowledgeDocuments()
+          .then((docs) => ({ ok: true as const, docs }))
+          .catch(() => ({ ok: false as const, docs: [] as KnowledgeDoc[] })),
       ]);
       setProfile(me);
       setProjects(projList);
       setHistory(hist);
-      setDocuments(docList);
+      if (docResult.ok) setDocuments(docResult.docs);
     } catch {
       // Backend might be restarting momentarily
     }
@@ -202,10 +213,17 @@ function WorkspaceShell({
     loadWorkspaceData();
   }, [session?.user.id]);
 
-  // Poll job status until complete, failed, or cancelled.
+  // Non-overlapping polling until job completes, fails, or is cancelled.
   useEffect(() => {
     if (!activeResearchId) return;
     let stopped = false;
+    let timerId: number | null = null;
+    let consecutiveErrors = 0;
+
+    const scheduleNext = (delayMs = 3000) => {
+      if (stopped) return;
+      timerId = window.setTimeout(poll, delayMs);
+    };
 
     const poll = async () => {
       try {
@@ -214,6 +232,11 @@ function WorkspaceShell({
           fetchResearchEvents(activeResearchId),
         ]);
         if (stopped) return;
+        if (consecutiveErrors > 0) {
+          consecutiveErrors = 0;
+          setSubmitError(null);
+          setReportError(null);
+        }
         setJobStatus(statusResp);
         setEvents(eventResp);
 
@@ -230,31 +253,35 @@ function WorkspaceShell({
             setReportError("The job finished, but no report payload was found.");
           }
           stopped = true;
-        } else if (statusResp.status === "failed" || statusResp.status === "cancelled") {
+          return;
+        }
+        if (statusResp.status === "failed" || statusResp.status === "cancelled") {
           setReportLoading(false);
           setReportError(statusResp.last_error || `Research job ${statusResp.status}.`);
           setAnnouncement(`Research job ${statusResp.status}.`);
           loadWorkspaceData();
           stopped = true;
+          return;
         }
+        scheduleNext(3000);
       } catch (err) {
-        if (!stopped) {
-          setReportLoading(false);
+        if (stopped) return;
+        consecutiveErrors += 1;
+        if (consecutiveErrors >= 3) {
           const msg = err instanceof Error ? err.message : "Could not check job status.";
+          setReportLoading(false);
           setSubmitError(msg);
           setReportError(msg);
         }
+        scheduleNext(Math.min(3000 * consecutiveErrors, 10000));
       }
     };
 
     poll();
-    const timer = window.setInterval(() => {
-      if (!stopped) poll();
-    }, 3000);
 
     return () => {
       stopped = true;
-      window.clearInterval(timer);
+      if (timerId !== null) window.clearTimeout(timerId);
     };
   }, [activeResearchId]);
 
@@ -546,14 +573,28 @@ function WorkspaceShell({
     }
   };
 
-  const handleCancel = async () => {
-    if (!activeResearchId) return;
+  const handleCancelById = async (researchId: string) => {
     try {
-      await cancelResearch(activeResearchId);
-      setAnnouncement("Cancellation requested.");
+      await cancelResearch(researchId);
+      setAnnouncement(`Research job ${researchId} cancelled.`);
+      if (researchId === activeResearchId) {
+        const [statusResp, eventResp] = await Promise.all([
+          fetchResearchStatus(researchId).catch(() => null),
+          fetchResearchEvents(researchId).catch(() => null),
+        ]);
+        if (statusResp) setJobStatus(statusResp);
+        if (eventResp) setEvents(eventResp);
+        setReportLoading(false);
+      }
+      await loadWorkspaceData();
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "Could not cancel job.");
     }
+  };
+
+  const handleCancel = async () => {
+    if (!activeResearchId) return;
+    await handleCancelById(activeResearchId);
   };
 
   const displayName = profile?.display_name || session?.user.email?.split("@")[0] || "Researcher";
@@ -616,25 +657,32 @@ function WorkspaceShell({
       )}
 
       {page === "history" && (
-        <HistoryPanel
-          history={history}
-          onRefresh={loadWorkspaceData}
-          onOpenReport={handleOpenSavedReport}
-          onReuseInputs={handleReuseInputs}
-        />
+        <Suspense fallback={<div className="bm-card rounded-2xl p-6"><DnaCardLoader label="Loading archive…" /></div>}>
+          <HistoryPanel
+            history={history}
+            onRefresh={loadWorkspaceData}
+            onOpenReport={handleOpenSavedReport}
+            onReuseInputs={handleReuseInputs}
+            onCancelJob={handleCancelById}
+          />
+        </Suspense>
       )}
 
       {page === "projects" && (
-        <ProjectsPanel
-          projects={projects}
-          onRefresh={loadWorkspaceData}
-          onOpenReport={handleOpenSavedReport}
-          onReuseSession={handleReuseInputs}
-        />
+        <Suspense fallback={<div className="bm-card rounded-2xl p-6"><DnaCardLoader label="Loading projects…" /></div>}>
+          <ProjectsPanel
+            projects={projects}
+            onRefresh={loadWorkspaceData}
+            onOpenReport={handleOpenSavedReport}
+            onReuseSession={handleReuseInputs}
+          />
+        </Suspense>
       )}
 
       {page === "knowledge" && (
-        <KnowledgeBasePanel projects={projects} onDocsChange={setDocuments} />
+        <Suspense fallback={<div className="bm-card rounded-2xl p-6"><DnaCardLoader label="Loading knowledge base…" /></div>}>
+          <KnowledgeBasePanel projects={projects} onDocsChange={setDocuments} />
+        </Suspense>
       )}
 
       {page === "report" && (
@@ -694,7 +742,11 @@ function WorkspaceShell({
             </div>
           )}
 
-          {report && <ReportView envelope={report} />}
+          {report && (
+            <Suspense fallback={<div className="bm-card rounded-2xl p-6"><DnaCardLoader label="Rendering dossier…" /></div>}>
+              <ReportView envelope={report} />
+            </Suspense>
+          )}
 
           {jobStatus && (
             <section className="no-print bm-card rounded-2xl p-5">

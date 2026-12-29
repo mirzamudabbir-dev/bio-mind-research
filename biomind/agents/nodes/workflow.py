@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -42,6 +43,27 @@ from biomind.schemas import (
 
 MAX_COMPARE_BLAST_UNIQUE = 5
 MAX_COMPARE_EMBED_UNIQUE = 10
+
+
+_CITATION_BRACKET_RE = re.compile(r"\[(\d+)\]")
+
+
+def _budget_list(items: list[str], *, max_items: int = 12, max_chars: int = 2400) -> list[str]:
+    """Keep prompt sections bounded so large compare dossiers never drop warnings/citations."""
+    if not items:
+        return ["None"]
+    kept: list[str] = []
+    used = 0
+    for item in items[:max_items]:
+        piece = item if len(item) <= 450 else item[:447] + "..."
+        if used + len(piece) > max_chars and kept:
+            break
+        kept.append(piece)
+        used += len(piece)
+    remaining = len(items) - len(kept)
+    if remaining > 0:
+        kept.append(f"(... {remaining} additional item(s) omitted from synthesis prompt; see full report sections.)")
+    return kept
 
 
 def _cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float | None:
@@ -343,169 +365,190 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
         query_dnabert2_vec: list[float] | None = None
         query_nt_vec: list[float] | None = None
 
-        if deps.dna_encoder is not None:
-            try:
-                emb = deps.dna_encoder.encode_sequence(
-                    cleaned_seq, strand=seq_input.get("strand") or "+"
+        # Kick off pure network I/O (EBI HMMER/UniProt + NCBI BLASTn) BEFORE GPU
+        # encoders so network latency overlaps GPU inference cleanly.
+        io_pool: ThreadPoolExecutor | None = None
+        protein_future = None
+        blast_future = None
+        if deps.protein_adapter is not None or deps.blast_adapter is not None:
+            io_pool = ThreadPoolExecutor(max_workers=2)
+            if deps.protein_adapter is not None:
+                protein_future = io_pool.submit(
+                    deps.protein_adapter.analyze_dna_sequence, cleaned_seq
                 )
-                if getattr(emb, "pooled_embedding", None):
-                    query_dnabert2_vec = list(emb.pooled_embedding)
-                d_perturb: dict[str, Any] | None = None
-                if mapped_variant and hasattr(deps.dna_encoder, "compare_ref_and_alt"):
-                    try:
-                        cmp_res = deps.dna_encoder.compare_ref_and_alt(
-                            cleaned_seq,
-                            mapped_variant["alt_sequence"],
-                            strand=seq_input.get("strand") or "+",
+            if deps.blast_adapter is not None:
+                blast_future = io_pool.submit(
+                    deps.blast_adapter.search_sequence, cleaned_seq
+                )
+
+        try:
+            if deps.dna_encoder is not None:
+                try:
+                    emb = deps.dna_encoder.encode_sequence(
+                        cleaned_seq, strand=seq_input.get("strand") or "+"
+                    )
+                    if getattr(emb, "pooled_embedding", None):
+                        query_dnabert2_vec = list(emb.pooled_embedding)
+                    d_perturb: dict[str, Any] | None = None
+                    if mapped_variant and hasattr(deps.dna_encoder, "compare_ref_and_alt"):
+                        try:
+                            cmp_res = deps.dna_encoder.compare_ref_and_alt(
+                                cleaned_seq,
+                                mapped_variant["alt_sequence"],
+                                strand=seq_input.get("strand") or "+",
+                            )
+                            d_perturb = build_variant_perturbation_dict(
+                                ref_vec=list(cmp_res.reference.pooled_embedding),
+                                alt_vec=list(cmp_res.alternate.pooled_embedding),
+                                ref_base=mapped_variant["ref_base"],
+                                alt_base=mapped_variant["alt_base"],
+                                position_in_seq=mapped_variant["position_in_seq"],
+                                genomic_label=mapped_variant["genomic_label"],
+                            )
+                        except Exception:
+                            d_perturb = None
+                    analysis["embedding_summary"] = summarize_dnabert2_output(
+                        emb,
+                        variant_perturbation=d_perturb,
+                    )
+                except Exception as error:
+                    errors.append(
+                        _error_record(
+                            "sequence_analysis.dnabert2",
+                            error,
+                            retryable=False,
+                            category="model_error",
                         )
-                        d_perturb = build_variant_perturbation_dict(
-                            ref_vec=list(cmp_res.reference.pooled_embedding),
-                            alt_vec=list(cmp_res.alternate.pooled_embedding),
-                            ref_base=mapped_variant["ref_base"],
-                            alt_base=mapped_variant["alt_base"],
-                            position_in_seq=mapped_variant["position_in_seq"],
-                            genomic_label=mapped_variant["genomic_label"],
+                    )
+                    warnings.append("DNABERT-2 embedding step failed and was skipped.")
+            else:
+                warnings.append("DNABERT-2 encoder was not configured; skipped DNA embedding.")
+
+            if deps.nt_encoder is not None:
+                try:
+                    nt_emb = deps.nt_encoder.encode_sequence(cleaned_seq)
+                    if getattr(nt_emb, "pooled_embedding", None):
+                        query_nt_vec = list(nt_emb.pooled_embedding)
+                    nt_perturb: dict[str, Any] | None = None
+                    nt_mlm: dict[str, Any] | None = None
+                    if mapped_variant and hasattr(deps.nt_encoder, "score_ref_and_alt"):
+                        try:
+                            nt_var = deps.nt_encoder.score_ref_and_alt(
+                                cleaned_seq,
+                                mapped_variant["alt_sequence"],
+                                ref_base=mapped_variant["ref_base"],
+                                alt_base=mapped_variant["alt_base"],
+                                position_in_seq=mapped_variant["position_in_seq"],
+                                genomic_label=mapped_variant["genomic_label"],
+                            )
+                            nt_perturb = nt_var.get("variant_perturbation")
+                            nt_mlm = nt_var.get("masked_lm_signal")
+                        except Exception:
+                            nt_perturb = None
+                            nt_mlm = None
+                    analysis["nt_embedding_summary"] = summarize_nt500m_output(
+                        nt_emb,
+                        variant_perturbation=nt_perturb,
+                        masked_lm_signal=nt_mlm,
+                    )
+                except Exception as error:
+                    errors.append(
+                        _error_record(
+                            "sequence_analysis.nucleotide_transformer",
+                            error,
+                            retryable=False,
+                            category="model_error",
                         )
-                    except Exception:
-                        d_perturb = None
-                analysis["embedding_summary"] = summarize_dnabert2_output(
-                    emb,
-                    variant_perturbation=d_perturb,
-                )
-            except Exception as error:
-                errors.append(
-                    _error_record(
-                        "sequence_analysis.dnabert2",
-                        error,
-                        retryable=False,
-                        category="model_error",
                     )
-                )
-                warnings.append("DNABERT-2 embedding step failed and was skipped.")
-        else:
-            warnings.append("DNABERT-2 encoder was not configured; skipped DNA embedding.")
+                    warnings.append("Nucleotide Transformer embedding step failed and was skipped.")
 
-        if deps.nt_encoder is not None:
-            try:
-                nt_emb = deps.nt_encoder.encode_sequence(cleaned_seq)
-                if getattr(nt_emb, "pooled_embedding", None):
-                    query_nt_vec = list(nt_emb.pooled_embedding)
-                nt_perturb: dict[str, Any] | None = None
-                nt_mlm: dict[str, Any] | None = None
-                if mapped_variant and hasattr(deps.nt_encoder, "score_ref_and_alt"):
-                    try:
-                        nt_var = deps.nt_encoder.score_ref_and_alt(
-                            cleaned_seq,
-                            mapped_variant["alt_sequence"],
-                            ref_base=mapped_variant["ref_base"],
-                            alt_base=mapped_variant["alt_base"],
-                            position_in_seq=mapped_variant["position_in_seq"],
-                            genomic_label=mapped_variant["genomic_label"],
+            analysis["model_consensus"] = build_model_consensus(
+                analysis.get("embedding_summary"),
+                analysis.get("nt_embedding_summary"),
+            )
+
+            # Fast local species-aware DNABERT-S reference-panel lookup (never waits on NCBI)
+            if deps.dnabert_s_encoder is not None and deps.species_panel is not None:
+                try:
+                    ds_emb = deps.dnabert_s_encoder.encode_sequence(cleaned_seq)
+                    panel_res = deps.species_panel.classify(list(ds_emb.pooled_embedding))
+                    analysis["species_panel_result"] = panel_res
+                except Exception as error:
+                    warnings.append(f"DNABERT-S species panel step failed and was skipped: {error}")
+
+            # Collect overlapped EBI HMMER (Swiss-Prot) -> UniProt protein/domain/GO lookup
+            if protein_future is not None:
+                try:
+                    analysis["protein_analysis"] = protein_future.result()
+                except ExternalServiceError as error:
+                    errors.append(
+                        _error_record(
+                            "sequence_analysis.protein_lookup",
+                            error,
+                            retryable=error.retryable,
+                            category="external_service_error",
                         )
-                        nt_perturb = nt_var.get("variant_perturbation")
-                        nt_mlm = nt_var.get("masked_lm_signal")
-                    except Exception:
-                        nt_perturb = None
-                        nt_mlm = None
-                analysis["nt_embedding_summary"] = summarize_nt500m_output(
-                    nt_emb,
-                    variant_perturbation=nt_perturb,
-                    masked_lm_signal=nt_mlm,
-                )
-            except Exception as error:
-                errors.append(
-                    _error_record(
-                        "sequence_analysis.nucleotide_transformer",
-                        error,
-                        retryable=False,
-                        category="model_error",
                     )
-                )
-                warnings.append("Nucleotide Transformer embedding step failed and was skipped.")
+                    warnings.append(f"UniProt/HMMER protein lookup unavailable: {error}")
+                except Exception as error:
+                    warnings.append(f"UniProt/HMMER protein lookup skipped: {error}")
 
-        analysis["model_consensus"] = build_model_consensus(
-            analysis.get("embedding_summary"),
-            analysis.get("nt_embedding_summary"),
-        )
-
-        # Fast local species-aware DNABERT-S reference-panel lookup (never waits on NCBI)
-        if deps.dnabert_s_encoder is not None and deps.species_panel is not None:
-            try:
-                ds_emb = deps.dnabert_s_encoder.encode_sequence(cleaned_seq)
-                panel_res = deps.species_panel.classify(list(ds_emb.pooled_embedding))
-                analysis["species_panel_result"] = panel_res
-            except Exception as error:
-                warnings.append(f"DNABERT-S species panel step failed and was skipped: {error}")
-
-        # Fast 6-frame ORF -> EBI HMMER (Swiss-Prot) -> UniProt protein/domain/GO lookup
-        if deps.protein_adapter is not None:
-            try:
-                prot_res = deps.protein_adapter.analyze_dna_sequence(cleaned_seq)
-                analysis["protein_analysis"] = prot_res
-            except ExternalServiceError as error:
-                errors.append(
-                    _error_record(
-                        "sequence_analysis.protein_lookup",
-                        error,
-                        retryable=error.retryable,
-                        category="external_service_error",
+            # Collect overlapped NCBI BLASTn result, then run species concordance on main thread
+            # so GPU encoders are never accessed concurrently from worker threads.
+            if blast_future is not None:
+                try:
+                    blast = blast_future.result()
+                    top = blast.top_confident_hit
+                    analysis["blast_result"] = {
+                        "status": blast.status,
+                        "database": blast.database,
+                        "database_version": blast.database_version,
+                        "retrieved_at": blast.retrieved_at,
+                        "request_id": blast.request_id,
+                        "note": blast.note,
+                        "top_confident_hit": (
+                            {
+                                "accession": top.accession,
+                                "title": top.title,
+                                "identity_pct": top.identity_pct,
+                                "coverage_pct": top.coverage_pct,
+                                "strand": top.strand,
+                                "evalue": top.evalue,
+                            }
+                            if top is not None
+                            else None
+                        ),
+                    }
+                    if blast.status != "matched":
+                        warnings.append(blast.note)
+                    species_id = identify_species(
+                        query_sequence=cleaned_seq,
+                        blast_result=blast,
+                        user_organism=seq_input.get("organism") or state.get("organism"),
+                        taxonomy_adapter=deps.taxonomy_adapter,
+                        dna_encoder=deps.dna_encoder,
+                        query_dnabert2_vec=query_dnabert2_vec,
+                        nt_encoder=deps.nt_encoder,
+                        query_nt_vec=query_nt_vec,
                     )
-                )
-                warnings.append(f"UniProt/HMMER protein lookup unavailable: {error}")
-            except Exception as error:
-                warnings.append(f"UniProt/HMMER protein lookup skipped: {error}")
-
-        if deps.blast_adapter is not None:
-            try:
-                blast = deps.blast_adapter.search_sequence(cleaned_seq)
-                top = blast.top_confident_hit
-                analysis["blast_result"] = {
-                    "status": blast.status,
-                    "database": blast.database,
-                    "database_version": blast.database_version,
-                    "retrieved_at": blast.retrieved_at,
-                    "request_id": blast.request_id,
-                    "note": blast.note,
-                    "top_confident_hit": (
-                        {
-                            "accession": top.accession,
-                            "title": top.title,
-                            "identity_pct": top.identity_pct,
-                            "coverage_pct": top.coverage_pct,
-                            "strand": top.strand,
-                            "evalue": top.evalue,
-                        }
-                        if top is not None
-                        else None
-                    ),
-                }
-                if blast.status != "matched":
-                    warnings.append(blast.note)
-                species_id = identify_species(
-                    query_sequence=cleaned_seq,
-                    blast_result=blast,
-                    user_organism=seq_input.get("organism") or state.get("organism"),
-                    taxonomy_adapter=deps.taxonomy_adapter,
-                    dna_encoder=deps.dna_encoder,
-                    query_dnabert2_vec=query_dnabert2_vec,
-                    nt_encoder=deps.nt_encoder,
-                    query_nt_vec=query_nt_vec,
-                )
-                analysis["species_identification"] = species_id
-                for w in species_id.get("warnings") or []:
-                    warnings.append(w)
-            except ExternalServiceError as error:
-                errors.append(
-                    _error_record(
-                        "sequence_analysis.blast",
-                        error,
-                        retryable=error.retryable,
-                        category="external_service_error",
+                    analysis["species_identification"] = species_id
+                    for w in species_id.get("warnings") or []:
+                        warnings.append(w)
+                except ExternalServiceError as error:
+                    errors.append(
+                        _error_record(
+                            "sequence_analysis.blast",
+                            error,
+                            retryable=error.retryable,
+                            category="external_service_error",
+                        )
                     )
-                )
-                warnings.append(f"BLASTn lookup unavailable: {error}")
-        else:
-            warnings.append("BLASTn lookup was not configured; sequence was not identified.")
+                    warnings.append(f"BLASTn lookup unavailable: {error}")
+            else:
+                warnings.append("BLASTn lookup was not configured; sequence was not identified.")
+        finally:
+            if io_pool is not None:
+                io_pool.shutdown(wait=False, cancel_futures=True)
 
         return {
             "sequence_analysis": analysis,
@@ -538,125 +581,142 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
 
         unique_checksums = list(norm_by_checksum.keys())
 
-        # Optional deduplicated DNABERT-2 embeddings per unique sequence
-        emb_by_checksum: dict[str, dict[str, Any]] = {}
-        emb_vec_by_checksum: dict[str, list[float]] = {}
-        if deps.dna_encoder is not None:
-            for cs in unique_checksums[:MAX_COMPARE_EMBED_UNIQUE]:
-                seq_text = norm_by_checksum[cs]
-                try:
-                    emb = deps.dna_encoder.encode_sequence(seq_text, strand="+")
-                    emb_by_checksum[cs] = {
-                        "model_id": emb.model_id,
-                        "model_revision": emb.model_revision,
-                        "embedding_dim": emb.embedding_dim,
-                        "window_count": len(emb.windows),
-                        "note": emb.note,
-                    }
-                    if getattr(emb, "pooled_embedding", None):
-                        emb_vec_by_checksum[cs] = list(emb.pooled_embedding)
-                except Exception as error:
-                    errors.append(
-                        _error_record(
-                            "comparison_analysis.dnabert2",
-                            error,
-                            retryable=False,
-                            category="model_error",
-                        )
-                    )
-                    warnings.append(
-                        f"DNABERT-2 embedding failed for '{label_by_checksum[cs]}' and was skipped."
-                    )
-            if len(unique_checksums) > MAX_COMPARE_EMBED_UNIQUE:
-                warnings.append(
-                    f"DNABERT-2 embeddings were computed for the first {MAX_COMPARE_EMBED_UNIQUE} "
-                    f"unique sequences out of {len(unique_checksums)}."
+        # Run deduplicated NCBI BLASTn calls concurrently (bounded pool to respect NCBI rate limits),
+        # while GPU encoders remain strictly on the main thread.
+        blast_target_checksums = unique_checksums[:MAX_COMPARE_BLAST_UNIQUE]
+        blast_futures: dict[str, Any] = {}
+        blast_pool: ThreadPoolExecutor | None = None
+        if deps.blast_adapter is not None and blast_target_checksums:
+            max_blast_workers = min(3, len(blast_target_checksums))
+            blast_pool = ThreadPoolExecutor(max_workers=max_blast_workers)
+            for cs in blast_target_checksums:
+                blast_futures[cs] = blast_pool.submit(
+                    deps.blast_adapter.search_sequence, norm_by_checksum[cs]
                 )
-        else:
-            warnings.append("DNABERT-2 encoder was not configured; skipped DNA embedding comparison.")
 
-        # Optional deduplicated NT-v2-500M embeddings per unique sequence (for species concordance)
-        nt_vec_by_checksum: dict[str, list[float]] = {}
-        if deps.nt_encoder is not None:
-            for cs in unique_checksums[:MAX_COMPARE_BLAST_UNIQUE]:
-                try:
-                    nt_emb = deps.nt_encoder.encode_sequence(norm_by_checksum[cs])
-                    if getattr(nt_emb, "pooled_embedding", None):
-                        nt_vec_by_checksum[cs] = list(nt_emb.pooled_embedding)
-                except Exception as error:
-                    warnings.append(
-                        f"NT-500M embedding failed for '{label_by_checksum[cs]}' and was skipped: {error}"
-                    )
-
-        # Optional deduplicated NCBI BLASTn + Species Identification per unique sequence
-        blast_by_checksum: dict[str, dict[str, Any]] = {}
-        species_by_checksum: dict[str, dict[str, Any]] = {}
-        org_by_checksum: dict[str, str | None] = {}
-        for item, detail in zip(items, comp.sequences):
-            org_by_checksum.setdefault(detail.checksum_sha256, detail.organism)
-        if deps.blast_adapter is not None:
-            for cs in unique_checksums[:MAX_COMPARE_BLAST_UNIQUE]:
-                seq_text = norm_by_checksum[cs]
-                label = label_by_checksum[cs]
-                try:
-                    blast = deps.blast_adapter.search_sequence(seq_text)
-                    top = blast.top_confident_hit
-                    blast_by_checksum[cs] = {
-                        "status": blast.status,
-                        "database": blast.database,
-                        "database_version": blast.database_version,
-                        "retrieved_at": blast.retrieved_at,
-                        "request_id": blast.request_id,
-                        "note": blast.note,
-                        "top_confident_hit": (
-                            {
-                                "accession": top.accession,
-                                "title": top.title,
-                                "identity_pct": top.identity_pct,
-                                "coverage_pct": top.coverage_pct,
-                                "strand": top.strand,
-                                "evalue": top.evalue,
-                            }
-                            if top is not None
-                            else None
-                        ),
-                    }
-                    if blast.status != "matched":
-                        warnings.append(f"{label}: {blast.note}")
-                    sp_id = identify_species(
-                        query_sequence=seq_text,
-                        blast_result=blast,
-                        user_organism=org_by_checksum.get(cs),
-                        taxonomy_adapter=deps.taxonomy_adapter,
-                        dna_encoder=deps.dna_encoder,
-                        query_dnabert2_vec=emb_vec_by_checksum.get(cs),
-                        nt_encoder=deps.nt_encoder,
-                        query_nt_vec=nt_vec_by_checksum.get(cs),
-                        max_candidates=4,
-                        max_embed_candidates=3,
-                    )
-                    species_by_checksum[cs] = sp_id
-                    for w in sp_id.get("warnings") or []:
-                        warnings.append(f"{label}: {w}")
-                except ExternalServiceError as error:
-                    errors.append(
-                        _error_record(
-                            "comparison_analysis.blast",
-                            error,
-                            retryable=error.retryable,
-                            category="external_service_error",
+        try:
+            # Optional deduplicated DNABERT-2 embeddings per unique sequence
+            emb_by_checksum: dict[str, dict[str, Any]] = {}
+            emb_vec_by_checksum: dict[str, list[float]] = {}
+            if deps.dna_encoder is not None:
+                for cs in unique_checksums[:MAX_COMPARE_EMBED_UNIQUE]:
+                    seq_text = norm_by_checksum[cs]
+                    try:
+                        emb = deps.dna_encoder.encode_sequence(seq_text, strand="+")
+                        emb_by_checksum[cs] = {
+                            "model_id": emb.model_id,
+                            "model_revision": emb.model_revision,
+                            "embedding_dim": emb.embedding_dim,
+                            "window_count": len(emb.windows),
+                            "note": emb.note,
+                        }
+                        if getattr(emb, "pooled_embedding", None):
+                            emb_vec_by_checksum[cs] = list(emb.pooled_embedding)
+                    except Exception as error:
+                        errors.append(
+                            _error_record(
+                                "comparison_analysis.dnabert2",
+                                error,
+                                retryable=False,
+                                category="model_error",
+                            )
                         )
+                        warnings.append(
+                            f"DNABERT-2 embedding failed for '{label_by_checksum[cs]}' and was skipped."
+                        )
+                if len(unique_checksums) > MAX_COMPARE_EMBED_UNIQUE:
+                    warnings.append(
+                        f"DNABERT-2 embeddings were computed for the first {MAX_COMPARE_EMBED_UNIQUE} "
+                        f"unique sequences out of {len(unique_checksums)}."
                     )
-                    warnings.append(f"BLASTn lookup unavailable for '{label}': {error}")
-            if len(unique_checksums) > MAX_COMPARE_BLAST_UNIQUE:
+            else:
+                warnings.append("DNABERT-2 encoder was not configured; skipped DNA embedding comparison.")
+
+            # Optional deduplicated NT-v2-500M embeddings per unique sequence (for species concordance)
+            nt_vec_by_checksum: dict[str, list[float]] = {}
+            if deps.nt_encoder is not None:
+                for cs in blast_target_checksums:
+                    try:
+                        nt_emb = deps.nt_encoder.encode_sequence(norm_by_checksum[cs])
+                        if getattr(nt_emb, "pooled_embedding", None):
+                            nt_vec_by_checksum[cs] = list(nt_emb.pooled_embedding)
+                    except Exception as error:
+                        warnings.append(
+                            f"NT-500M embedding failed for '{label_by_checksum[cs]}' and was skipped: {error}"
+                        )
+
+            # Collect parallel BLASTn results + run Species Identification in deterministic order
+            blast_by_checksum: dict[str, dict[str, Any]] = {}
+            species_by_checksum: dict[str, dict[str, Any]] = {}
+            org_by_checksum: dict[str, str | None] = {}
+            for item, detail in zip(items, comp.sequences):
+                org_by_checksum.setdefault(detail.checksum_sha256, detail.organism)
+            if deps.blast_adapter is not None:
+                for cs in blast_target_checksums:
+                    seq_text = norm_by_checksum[cs]
+                    label = label_by_checksum[cs]
+                    try:
+                        blast = blast_futures[cs].result()
+                        top = blast.top_confident_hit
+                        blast_by_checksum[cs] = {
+                            "status": blast.status,
+                            "database": blast.database,
+                            "database_version": blast.database_version,
+                            "retrieved_at": blast.retrieved_at,
+                            "request_id": blast.request_id,
+                            "note": blast.note,
+                            "top_confident_hit": (
+                                {
+                                    "accession": top.accession,
+                                    "title": top.title,
+                                    "identity_pct": top.identity_pct,
+                                    "coverage_pct": top.coverage_pct,
+                                    "strand": top.strand,
+                                    "evalue": top.evalue,
+                                }
+                                if top is not None
+                                else None
+                            ),
+                        }
+                        if blast.status != "matched":
+                            warnings.append(f"{label}: {blast.note}")
+                        sp_id = identify_species(
+                            query_sequence=seq_text,
+                            blast_result=blast,
+                            user_organism=org_by_checksum.get(cs),
+                            taxonomy_adapter=deps.taxonomy_adapter,
+                            dna_encoder=deps.dna_encoder,
+                            query_dnabert2_vec=emb_vec_by_checksum.get(cs),
+                            nt_encoder=deps.nt_encoder,
+                            query_nt_vec=nt_vec_by_checksum.get(cs),
+                            max_candidates=4,
+                            max_embed_candidates=3,
+                        )
+                        species_by_checksum[cs] = sp_id
+                        for w in sp_id.get("warnings") or []:
+                            warnings.append(f"{label}: {w}")
+                    except ExternalServiceError as error:
+                        errors.append(
+                            _error_record(
+                                "comparison_analysis.blast",
+                                error,
+                                retryable=error.retryable,
+                                category="external_service_error",
+                            )
+                        )
+                        warnings.append(f"BLASTn lookup unavailable for '{label}': {error}")
+                if len(unique_checksums) > MAX_COMPARE_BLAST_UNIQUE:
+                    warnings.append(
+                        f"NCBI BLASTn lookup was capped at {MAX_COMPARE_BLAST_UNIQUE} unique sequences "
+                        f"(out of {len(unique_checksums)}) to avoid long external wait times."
+                    )
+            else:
                 warnings.append(
-                    f"NCBI BLASTn lookup was capped at {MAX_COMPARE_BLAST_UNIQUE} unique sequences "
-                    f"(out of {len(unique_checksums)}) to avoid long external wait times."
+                    "BLASTn lookup was not configured; individual sequences were not identified against NCBI."
                 )
-        else:
-            warnings.append(
-                "BLASTn lookup was not configured; individual sequences were not identified against NCBI."
-            )
+        finally:
+            if blast_pool is not None:
+                blast_pool.shutdown(wait=False, cancel_futures=True)
 
         # Attach per-sequence BLASTn & embedding summaries
         checksum_by_idx: dict[int, str] = {}
@@ -709,250 +769,260 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
                 "branch_errors_var": errors,
             }
 
-        if deps.variant_adapter is None:
-            warnings.append("Variant lookup adapter was not configured; skipped Ensembl VEP.")
-        else:
-            try:
-                if rep == "rsid":
-                    res = deps.variant_adapter.annotate_rsid(
-                        var_input["rsid"], genome_assembly=assembly
-                    )
-                elif rep == "hgvs":
-                    res = deps.variant_adapter.annotate_hgvs(
-                        var_input["hgvs"], genome_assembly=assembly
-                    )
-                elif rep == "genomic":
-                    res = deps.variant_adapter.annotate_genomic_coordinate(
-                        chromosome=var_input["chromosome"],
-                        position=var_input["position"],
-                        reference_allele=var_input["reference_allele"],
-                        alternate_allele=var_input["alternate_allele"],
-                        genome_assembly=assembly,
-                    )
-                else:
-                    warnings.append(f"Unsupported variant representation: {rep!r}.")
-                    return {
-                        "variant_annotations": [],
-                        "branch_warnings_var": warnings,
-                        "branch_errors_var": errors,
-                    }
+        if rep not in {"rsid", "hgvs", "genomic"}:
+            warnings.append(f"Unsupported variant representation: {rep!r}.")
+            return {
+                "variant_annotations": [],
+                "branch_warnings_var": warnings,
+                "branch_errors_var": errors,
+            }
 
-                entry = {
-                    "status": res.status,
-                    "input_identifier": res.input_identifier,
-                    "source_name": res.source_name,
-                    "source_url": res.source_url,
-                    "genome_assembly": res.genome_assembly,
-                    "chromosome": res.chromosome,
-                    "start_position": res.start_position,
-                    "end_position": res.end_position,
-                    "allele_string": res.allele_string,
-                    "most_severe_consequence": res.most_severe_consequence,
-                    "has_conflicting_clinical_records": res.has_conflicting_clinical_records,
-                    "retrieved_at": res.retrieved_at,
-                    "note": res.note,
-                    "transcript_consequences": [
-                        {
-                            "gene_symbol": tc.gene_symbol,
-                            "gene_id": tc.gene_id,
-                            "transcript_id": tc.transcript_id,
-                            "consequence_terms": list(tc.consequence_terms),
-                            "impact": tc.impact,
-                            "hgvsc": tc.hgvsc,
-                            "hgvsp": tc.hgvsp,
-                        }
-                        for tc in res.transcript_consequences
-                    ],
-                    "colocated_records": [
-                        {
-                            "identifier": cv.identifier,
-                            "clinical_significances": list(cv.clinical_significances),
-                            "allele_frequency": cv.allele_frequency,
-                        }
-                        for cv in res.colocated_records
-                    ],
-                }
-                annotations.append(entry)
-                if res.status != "annotated":
-                    warnings.append(res.note)
-                if res.has_conflicting_clinical_records:
-                    warnings.append(
-                        f"Conflicting clinical significance records exist for {res.input_identifier}."
-                    )
-            except ExternalServiceError as error:
-                errors.append(
-                    _error_record(
-                        "variant_annotation.ensembl",
-                        error,
-                        retryable=error.retryable,
-                        category="external_service_error",
-                    )
-                )
-                warnings.append(f"Ensembl VEP lookup unavailable: {error}")
+        def _fetch_ensembl():
+            if rep == "rsid":
+                return deps.variant_adapter.annotate_rsid(var_input["rsid"], genome_assembly=assembly)
+            if rep == "hgvs":
+                return deps.variant_adapter.annotate_hgvs(var_input["hgvs"], genome_assembly=assembly)
+            return deps.variant_adapter.annotate_genomic_coordinate(
+                chromosome=var_input["chromosome"],
+                position=var_input["position"],
+                reference_allele=var_input["reference_allele"],
+                alternate_allele=var_input["alternate_allele"],
+                genome_assembly=assembly,
+            )
 
-        # ClinVar lookup (review stars, clinical submissions, conflicts).
-        if deps.clinvar_adapter is not None:
-            try:
-                if rep == "rsid":
-                    cv_res = deps.clinvar_adapter.lookup_rsid(
-                        var_input["rsid"], genome_assembly=assembly
-                    )
-                elif rep == "hgvs":
-                    cv_res = deps.clinvar_adapter.lookup_hgvs(
-                        var_input["hgvs"], genome_assembly=assembly
-                    )
-                elif rep == "genomic":
-                    cv_res = deps.clinvar_adapter.lookup_genomic_coordinate(
-                        chromosome=var_input["chromosome"],
-                        position=var_input["position"],
-                        genome_assembly=assembly,
-                    )
-                else:
-                    cv_res = None
+        def _fetch_clinvar():
+            if rep == "rsid":
+                return deps.clinvar_adapter.lookup_rsid(var_input["rsid"], genome_assembly=assembly)
+            if rep == "hgvs":
+                return deps.clinvar_adapter.lookup_hgvs(var_input["hgvs"], genome_assembly=assembly)
+            return deps.clinvar_adapter.lookup_genomic_coordinate(
+                chromosome=var_input["chromosome"],
+                position=var_input["position"],
+                genome_assembly=assembly,
+            )
 
-                if cv_res is not None:
-                    annotations.append(
-                        {
-                            "status": cv_res.status,
-                            "input_identifier": cv_res.input_identifier,
-                            "source_name": cv_res.source_name,
-                            "source_url": cv_res.source_url,
-                            "genome_assembly": cv_res.genome_assembly or assembly,
-                            "has_conflicting_clinical_records": cv_res.has_conflicting_clinical_records,
-                            "retrieved_at": cv_res.retrieved_at,
-                            "note": cv_res.note,
-                            "clinvar_records": [
-                                {
-                                    "variation_id": rec.variation_id,
-                                    "accession": rec.accession,
-                                    "title": rec.title,
-                                    "genes": list(rec.genes),
-                                    "clinical_significance": rec.clinical_significance,
-                                    "review_status": rec.review_status,
-                                    "review_stars": rec.review_stars,
-                                    "has_conflict": rec.has_conflict,
-                                    "last_evaluated": rec.last_evaluated,
-                                    "traits": list(rec.traits),
-                                    "source_url": rec.source_url,
-                                }
-                                for rec in cv_res.records
-                            ],
-                        }
-                    )
-                    if cv_res.status != "annotated":
-                        warnings.append(cv_res.note)
-                    if cv_res.has_conflicting_clinical_records:
-                        warnings.append(
-                            f"ClinVar reports conflicting interpretations for {cv_res.input_identifier}."
-                        )
-            except ExternalServiceError as error:
-                errors.append(
-                    _error_record(
-                        "variant_annotation.clinvar",
-                        error,
-                        retryable=error.retryable,
-                        category="external_service_error",
-                    )
-                )
-                warnings.append(f"ClinVar lookup unavailable: {error}")
-
-        # gnomAD lookup (population allele frequencies — never proof of pathogenicity).
-        if deps.gnomad_adapter is not None:
-            try:
-                if rep == "genomic":
-                    gn_res = deps.gnomad_adapter.lookup_variant_id(
-                        chromosome=var_input["chromosome"],
-                        position=var_input["position"],
-                        reference_allele=var_input["reference_allele"],
-                        alternate_allele=var_input["alternate_allele"],
-                        genome_assembly=assembly,
-                    )
-                elif rep == "rsid":
-                    gn_res = deps.gnomad_adapter.lookup_rsid(
-                        var_input["rsid"], genome_assembly=assembly
-                    )
-                else:
-                    gn_res = None
-
-                if gn_res is not None:
-                    annotations.append(
-                        {
-                            "status": gn_res.status,
-                            "input_identifier": gn_res.input_identifier,
-                            "variant_id": gn_res.variant_id,
-                            "dataset": gn_res.dataset,
-                            "source_name": gn_res.source_name,
-                            "source_url": gn_res.source_url,
-                            "genome_assembly": gn_res.genome_assembly,
-                            "allele_count": gn_res.allele_count,
-                            "allele_number": gn_res.allele_number,
-                            "allele_frequency": gn_res.allele_frequency,
-                            "homozygote_count": gn_res.homozygote_count,
-                            "exome_af": gn_res.exome_af,
-                            "genome_af": gn_res.genome_af,
-                            "populations": [
-                                {
-                                    "population_id": p.population_id,
-                                    "allele_count": p.allele_count,
-                                    "allele_number": p.allele_number,
-                                    "allele_frequency": p.allele_frequency,
-                                }
-                                for p in gn_res.populations
-                            ],
-                            "has_conflicting_clinical_records": False,
-                            "retrieved_at": gn_res.retrieved_at,
-                            "note": gn_res.note,
-                        }
-                    )
-                    if gn_res.status != "annotated":
-                        warnings.append(gn_res.note)
-            except ExternalServiceError as error:
-                errors.append(
-                    _error_record(
-                        "variant_annotation.gnomad",
-                        error,
-                        retryable=error.retryable,
-                        category="external_service_error",
-                    )
-                )
-                warnings.append(f"gnomAD lookup unavailable: {error}")
-
-        # Optional AlphaGenome v2 regulatory signal (non-commercial research only, GRCh38 + API key required).
-        if deps.alphagenome_adapter is not None and rep == "genomic":
-            try:
-                ag_res = deps.alphagenome_adapter.score_grch38_variant(
+        def _fetch_gnomad():
+            if rep == "genomic":
+                return deps.gnomad_adapter.lookup_variant_id(
                     chromosome=var_input["chromosome"],
                     position=var_input["position"],
                     reference_allele=var_input["reference_allele"],
                     alternate_allele=var_input["alternate_allele"],
                     genome_assembly=assembly,
                 )
-                if ag_res.status == "annotated":
-                    annotations.append(
-                        {
-                            "status": ag_res.status,
-                            "input_identifier": ag_res.input_identifier,
-                            "source_name": ag_res.source_name,
-                            "source_url": ag_res.source_url,
-                            "genome_assembly": ag_res.genome_assembly,
-                            "scores": ag_res.scores,
-                            "has_conflicting_clinical_records": False,
-                            "retrieved_at": ag_res.retrieved_at,
-                            "note": ag_res.note,
-                        }
-                    )
-                elif ag_res.status in {"unsupported_assembly"}:
-                    warnings.append(ag_res.note)
-            except ExternalServiceError as error:
-                errors.append(
-                    _error_record(
-                        "variant_annotation.alphagenome",
-                        error,
-                        retryable=error.retryable,
-                        category="external_service_error",
-                    )
+            if rep == "rsid":
+                return deps.gnomad_adapter.lookup_rsid(var_input["rsid"], genome_assembly=assembly)
+            return None
+
+        def _fetch_alphagenome():
+            if rep == "genomic":
+                return deps.alphagenome_adapter.score_grch38_variant(
+                    chromosome=var_input["chromosome"],
+                    position=var_input["position"],
+                    reference_allele=var_input["reference_allele"],
+                    alternate_allele=var_input["alternate_allele"],
+                    genome_assembly=assembly,
                 )
-                warnings.append(f"AlphaGenome API lookup unavailable: {error}")
+            return None
+
+        # Dispatch independent variant database lookups concurrently (~2x faster).
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            ens_fut = pool.submit(_fetch_ensembl) if deps.variant_adapter is not None else None
+            cv_fut = pool.submit(_fetch_clinvar) if deps.clinvar_adapter is not None else None
+            gn_fut = (
+                pool.submit(_fetch_gnomad)
+                if deps.gnomad_adapter is not None and rep in {"genomic", "rsid"}
+                else None
+            )
+            ag_fut = (
+                pool.submit(_fetch_alphagenome)
+                if deps.alphagenome_adapter is not None and rep == "genomic"
+                else None
+            )
+
+            if ens_fut is None:
+                warnings.append("Variant lookup adapter was not configured; skipped Ensembl VEP.")
+            else:
+                try:
+                    res = ens_fut.result()
+                    entry = {
+                        "status": res.status,
+                        "input_identifier": res.input_identifier,
+                        "source_name": res.source_name,
+                        "source_url": res.source_url,
+                        "genome_assembly": res.genome_assembly,
+                        "chromosome": res.chromosome,
+                        "start_position": res.start_position,
+                        "end_position": res.end_position,
+                        "allele_string": res.allele_string,
+                        "most_severe_consequence": res.most_severe_consequence,
+                        "has_conflicting_clinical_records": res.has_conflicting_clinical_records,
+                        "retrieved_at": res.retrieved_at,
+                        "note": res.note,
+                        "transcript_consequences": [
+                            {
+                                "gene_symbol": tc.gene_symbol,
+                                "gene_id": tc.gene_id,
+                                "transcript_id": tc.transcript_id,
+                                "consequence_terms": list(tc.consequence_terms),
+                                "impact": tc.impact,
+                                "hgvsc": tc.hgvsc,
+                                "hgvsp": tc.hgvsp,
+                            }
+                            for tc in res.transcript_consequences
+                        ],
+                        "colocated_records": [
+                            {
+                                "identifier": cv.identifier,
+                                "clinical_significances": list(cv.clinical_significances),
+                                "allele_frequency": cv.allele_frequency,
+                            }
+                            for cv in res.colocated_records
+                        ],
+                    }
+                    annotations.append(entry)
+                    if res.status != "annotated":
+                        warnings.append(res.note)
+                    if res.has_conflicting_clinical_records:
+                        warnings.append(
+                            f"Conflicting clinical significance records exist for {res.input_identifier}."
+                        )
+                except ExternalServiceError as error:
+                    errors.append(
+                        _error_record(
+                            "variant_annotation.ensembl",
+                            error,
+                            retryable=error.retryable,
+                            category="external_service_error",
+                        )
+                    )
+                    warnings.append(f"Ensembl VEP lookup unavailable: {error}")
+
+            if cv_fut is not None:
+                try:
+                    cv_res = cv_fut.result()
+                    if cv_res is not None:
+                        annotations.append(
+                            {
+                                "status": cv_res.status,
+                                "input_identifier": cv_res.input_identifier,
+                                "source_name": cv_res.source_name,
+                                "source_url": cv_res.source_url,
+                                "genome_assembly": cv_res.genome_assembly or assembly,
+                                "has_conflicting_clinical_records": cv_res.has_conflicting_clinical_records,
+                                "retrieved_at": cv_res.retrieved_at,
+                                "note": cv_res.note,
+                                "clinvar_records": [
+                                    {
+                                        "variation_id": rec.variation_id,
+                                        "accession": rec.accession,
+                                        "title": rec.title,
+                                        "genes": list(rec.genes),
+                                        "clinical_significance": rec.clinical_significance,
+                                        "review_status": rec.review_status,
+                                        "review_stars": rec.review_stars,
+                                        "has_conflict": rec.has_conflict,
+                                        "last_evaluated": rec.last_evaluated,
+                                        "traits": list(rec.traits),
+                                        "source_url": rec.source_url,
+                                    }
+                                    for rec in cv_res.records
+                                ],
+                            }
+                        )
+                        if cv_res.status != "annotated":
+                            warnings.append(cv_res.note)
+                        if cv_res.has_conflicting_clinical_records:
+                            warnings.append(
+                                f"ClinVar reports conflicting interpretations for {cv_res.input_identifier}."
+                            )
+                except ExternalServiceError as error:
+                    errors.append(
+                        _error_record(
+                            "variant_annotation.clinvar",
+                            error,
+                            retryable=error.retryable,
+                            category="external_service_error",
+                        )
+                    )
+                    warnings.append(f"ClinVar lookup unavailable: {error}")
+
+            if gn_fut is not None:
+                try:
+                    gn_res = gn_fut.result()
+                    if gn_res is not None:
+                        annotations.append(
+                            {
+                                "status": gn_res.status,
+                                "input_identifier": gn_res.input_identifier,
+                                "variant_id": gn_res.variant_id,
+                                "dataset": gn_res.dataset,
+                                "source_name": gn_res.source_name,
+                                "source_url": gn_res.source_url,
+                                "genome_assembly": gn_res.genome_assembly,
+                                "allele_count": gn_res.allele_count,
+                                "allele_number": gn_res.allele_number,
+                                "allele_frequency": gn_res.allele_frequency,
+                                "homozygote_count": gn_res.homozygote_count,
+                                "exome_af": gn_res.exome_af,
+                                "genome_af": gn_res.genome_af,
+                                "populations": [
+                                    {
+                                        "population_id": p.population_id,
+                                        "allele_count": p.allele_count,
+                                        "allele_number": p.allele_number,
+                                        "allele_frequency": p.allele_frequency,
+                                    }
+                                    for p in gn_res.populations
+                                ],
+                                "has_conflicting_clinical_records": False,
+                                "retrieved_at": gn_res.retrieved_at,
+                                "note": gn_res.note,
+                            }
+                        )
+                        if gn_res.status != "annotated":
+                            warnings.append(gn_res.note)
+                except ExternalServiceError as error:
+                    errors.append(
+                        _error_record(
+                            "variant_annotation.gnomad",
+                            error,
+                            retryable=error.retryable,
+                            category="external_service_error",
+                        )
+                    )
+                    warnings.append(f"gnomAD lookup unavailable: {error}")
+
+            if ag_fut is not None:
+                try:
+                    ag_res = ag_fut.result()
+                    if ag_res is not None:
+                        if ag_res.status == "annotated":
+                            annotations.append(
+                                {
+                                    "status": ag_res.status,
+                                    "input_identifier": ag_res.input_identifier,
+                                    "source_name": ag_res.source_name,
+                                    "source_url": ag_res.source_url,
+                                    "genome_assembly": ag_res.genome_assembly,
+                                    "scores": ag_res.scores,
+                                    "has_conflicting_clinical_records": False,
+                                    "retrieved_at": ag_res.retrieved_at,
+                                    "note": ag_res.note,
+                                }
+                            )
+                        elif ag_res.status in {"unsupported_assembly"}:
+                            warnings.append(ag_res.note)
+                except ExternalServiceError as error:
+                    errors.append(
+                        _error_record(
+                            "variant_annotation.alphagenome",
+                            error,
+                            retryable=error.retryable,
+                            category="external_service_error",
+                        )
+                    )
+                    warnings.append(f"AlphaGenome API lookup unavailable: {error}")
 
         return {
             "variant_annotations": annotations,
@@ -1028,7 +1098,8 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
                     f"{s_top['accession']} {s_top.get('title', '')[:80]}".strip()
                 )
 
-        return {"research_subquestions": subquestions[:3]}
+        limit = 5 if state.get("input_type") == "compare" else 3
+        return {"research_subquestions": subquestions[:limit]}
 
     def literature_retrieval(state: BioMindState) -> dict[str, Any]:
         warnings = list(state.get("warnings") or [])
@@ -1072,7 +1143,11 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
         if not candidates:
             return {"reranked_evidence": [], "warnings": warnings}
 
-        already_scored = all(c["metadata"].get("rerank_score") is not None for c in candidates)
+        subq_count = len(state.get("research_subquestions") or [])
+        already_scored = (
+            subq_count <= 1
+            and all(c["metadata"].get("rerank_score") is not None for c in candidates)
+        )
         if deps.reranker is not None and not already_scored:
             scores = deps.reranker.score(
                 state.get("research_question", ""),
@@ -1750,7 +1825,7 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
                 ("DNABERT-2", bool(dnabert_sum)),
                 ("DNABERT-S", bool(sp_panel_res)),
                 ("NT-v2-500M", bool(nt_sum)),
-                ("BGE-RAG", bool(citations)),
+                ("BGE-RAG", bool(deps.retriever is not None or citations)),
                 ("AlphaGenome", any(a.get("source_name") == "AlphaGenome API (v2)" and a.get("status") == "annotated" for a in variant_anns)),
                 ("Qwen3", deps.llm is not None),
             )
@@ -1856,15 +1931,38 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
                 "- Cite only snippet numbers [1]..[n] that actually exist below.\n\n"
                 f"Question: {state.get('research_question', '')}\n"
                 f"Blood group detection (deterministic panel): {bg_det.get('summary') if bg_det else 'Not run'} | status={bg_det.get('status')} | ABO={bg_det.get('abo_call')} | RhD={bg_det.get('rhd_call')}\n"
-                f"Database facts: {db_facts or ['None']}\n"
-                f"Computed results: {computed or ['None']}\n"
-                f"Literature snippets: {lit_findings or ['None']}\n"
-                f"Warnings/Limitations: {limitations or ['None']}\n"
+                f"Database facts: {_budget_list(db_facts, max_items=12, max_chars=2400)}\n"
+                f"Computed results: {_budget_list(computed, max_items=14, max_chars=2600)}\n"
+                f"Literature snippets: {_budget_list(lit_findings, max_items=8, max_chars=2400)}\n"
+                f"Warnings/Limitations: {_budget_list(limitations, max_items=12, max_chars=1600)}\n"
             )
             try:
                 gen = deps.llm.generate(prompt, max_new_tokens=deps.max_report_tokens)
                 if gen.text:
                     interpretation = gen.text
+                    # Post-generation check: catch fabricated [n] citation numbers.
+                    max_cit = len(citations)
+                    bad_cits = sorted(
+                        {
+                            int(m)
+                            for m in _CITATION_BRACKET_RE.findall(interpretation)
+                            if int(m) < 1 or int(m) > max_cit
+                        }
+                    )
+                    if bad_cits:
+                        msg = (
+                            f"Post-generation check flagged out-of-range citation number(s) "
+                            f"{bad_cits} (only 1..{max_cit} exist in retrieved evidence)."
+                        )
+                        limitations.append(msg)
+                        checks_list.append(
+                            VerificationCheck(
+                                check_name="post_generation_citation_check",
+                                passed=False,
+                                severity="warning",
+                                message=msg,
+                            ).model_dump()
+                        )
                 if gen.is_truncated:
                     is_partial = True
                     limitations.append(
@@ -1873,6 +1971,10 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
             except Exception as error:
                 is_partial = True
                 limitations.append(f"Language model generation failed ({type(error).__name__}); used safe summary.")
+
+        # Keep KPI counts synchronized if post-generation checks were appended.
+        executive_metrics["checks_passed"] = sum(1 for c in checks_list if c.get("passed"))
+        executive_metrics["checks_total"] = len(checks_list)
 
         report = StructuredReport(
             research_id=state["research_id"],
@@ -1904,9 +2006,14 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
     def error_handler(state: BioMindState) -> dict[str, Any]:
         errors = list(state.get("errors") or [])
         messages = [f"{e['stage']} ({e['category']}): {e['message']}" for e in errors]
+        raw_req = state.get("raw_request") or {}
+        raw_type = str(raw_req.get("input_type") or "").strip().lower()
+        resolved_type = state.get("input_type") or (
+            raw_type if raw_type in {"sequence", "variant", "combined", "compare"} else "sequence"
+        )
         report = StructuredReport(
             research_id=state["research_id"],
-            input_type=state.get("input_type", "sequence"),
+            input_type=resolved_type,  # type: ignore[arg-type]
             research_question=state.get("research_question", ""),
             database_annotated_facts=[],
             computed_results=[],

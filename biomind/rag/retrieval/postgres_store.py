@@ -276,23 +276,28 @@ class PostgresRAGStore:
                 )
                 values (%s, %s, %s, %s, %s, %s, %s::extensions.vector(384), %s, %s, %s::jsonb);
             """
+            chunk_rows = [
+                (
+                    document_id,
+                    chunk.chunk_index,
+                    chunk.section_title,
+                    chunk.page_start,
+                    chunk.page_end,
+                    chunk.text,
+                    format_vector_literal(vec, expected_dim=TEXT_EMBEDDING_DIM),
+                    embedder.model_id,
+                    embedder.revision,
+                    json.dumps(chunk.metadata),
+                )
+                for chunk, vec in zip(chunks, vectors)
+            ]
             with self._conn.cursor() as cur:
-                for chunk, vec in zip(chunks, vectors):
-                    cur.execute(
-                        insert_chunk_sql,
-                        (
-                            document_id,
-                            chunk.chunk_index,
-                            chunk.section_title,
-                            chunk.page_start,
-                            chunk.page_end,
-                            chunk.text,
-                            format_vector_literal(vec, expected_dim=TEXT_EMBEDDING_DIM),
-                            embedder.model_id,
-                            embedder.revision,
-                            json.dumps(chunk.metadata),
-                        ),
-                    )
+                if chunk_rows:
+                    if hasattr(cur, "executemany"):
+                        cur.executemany(insert_chunk_sql, chunk_rows)
+                    else:
+                        for row in chunk_rows:
+                            cur.execute(insert_chunk_sql, row)
                 cur.execute(
                     """
                     update public.documents
@@ -367,7 +372,7 @@ class PostgresRAGStore:
             if allowed_project_ids:
                 scope_parts.append("d.project_id = any(%s)")
                 extra_params.append(list(allowed_project_ids))
-            elif owner_user_id is not None:
+            if owner_user_id is not None:
                 scope_parts.append("(d.user_id = %s and d.project_id is null)")
                 extra_params.append(owner_user_id)
             if scope_parts:
@@ -552,27 +557,33 @@ class PostgresRAGStore:
                 ),
             )
             run_id = int(cur.fetchone()[0])
-            for passage in selected:
-                cur.execute(
-                    """
+            result_rows = [
+                (
+                    run_id,
+                    passage.chunk_id,
+                    passage.dense_rank,
+                    passage.dense_score,
+                    passage.sparse_rank,
+                    passage.sparse_score,
+                    passage.rrf_score,
+                    passage.rerank_score,
+                    passage.final_rank,
+                )
+                for passage in selected
+            ]
+            if result_rows:
+                result_sql = """
                     insert into public.retrieval_results (
                         retrieval_run_id, chunk_id, dense_rank, dense_score,
                         sparse_rank, sparse_score, rrf_score, rerank_score, final_rank
                     )
                     values (%s, %s, %s, %s, %s, %s, %s, %s, %s);
-                    """,
-                    (
-                        run_id,
-                        passage.chunk_id,
-                        passage.dense_rank,
-                        passage.dense_score,
-                        passage.sparse_rank,
-                        passage.sparse_score,
-                        passage.rrf_score,
-                        passage.rerank_score,
-                        passage.final_rank,
-                    ),
-                )
+                """
+                if hasattr(cur, "executemany"):
+                    cur.executemany(result_sql, result_rows)
+                else:
+                    for row in result_rows:
+                        cur.execute(result_sql, row)
         self._conn.commit()
 
         return SearchResponse(

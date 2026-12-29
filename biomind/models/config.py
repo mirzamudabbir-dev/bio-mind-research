@@ -84,7 +84,10 @@ def resolve_device(preferred: str = "auto") -> str:
     if normalized != "auto":
         return normalized
 
-    import torch
+    try:
+        import torch
+    except ModuleNotFoundError:
+        return "cpu"
 
     if torch.backends.mps.is_available():
         return "mps"

@@ -186,6 +186,37 @@ def create_app(
                 detail=f"Research session '{research_id}' not found.",
             )
 
+    def _publish_job_or_fail(
+        message: dict[str, Any],
+        *,
+        job_id: str,
+        research_session_id: int | None = None,
+    ) -> bool:
+        """Publish to queue; if publishing fails, mark the DB job failed instead of leaving it orphaned."""
+        if queue_publisher is None:
+            return False
+        try:
+            queue_publisher(message)
+            return True
+        except Exception as error:
+            if job_store is not None and hasattr(job_store, "record_failure"):
+                try:
+                    job_store.record_failure(
+                        job_id=job_id,
+                        error_message=f"Queue publish failed: {type(error).__name__}: {error}",
+                        error_category="queue_publish_error",
+                        retryable=False,
+                        attempt_count=1,
+                        max_attempts=1,
+                        research_session_id=research_session_id,
+                    )
+                except Exception:
+                    pass
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Job could not be enqueued for background execution. Please retry.",
+            ) from error
+
     # ------------------------------------------------------------------
     # Health & models
     # ------------------------------------------------------------------
@@ -417,17 +448,16 @@ def create_app(
             create_kwargs["project_id"] = project_id
         created = job_store.create_research_job(**create_kwargs)
 
-        published = False
-        if queue_publisher is not None:
-            queue_publisher(
-                {
-                    "job_id": created.job_id,
-                    "research_id": created.research_id,
-                    "job_type": "research",
-                    "input_type": input_type,
-                }
-            )
-            published = True
+        published = _publish_job_or_fail(
+            {
+                "job_id": created.job_id,
+                "research_id": created.research_id,
+                "job_type": "research",
+                "input_type": input_type,
+            },
+            job_id=created.job_id,
+            research_session_id=getattr(created, "research_session_id", None),
+        )
 
         return JobAcceptedResponse(
             research_id=created.research_id,
@@ -651,17 +681,15 @@ def create_app(
             project_id=parsed_project_id,
         )
 
-        published = False
-        if queue_publisher is not None:
-            queue_publisher(
-                {
-                    "job_id": job_id,
-                    "job_type": "literature_ingest",
-                    "uploaded_file_id": uploaded_file_id,
-                    "project_id": parsed_project_id,
-                }
-            )
-            published = True
+        published = _publish_job_or_fail(
+            {
+                "job_id": job_id,
+                "job_type": "literature_ingest",
+                "uploaded_file_id": uploaded_file_id,
+                "project_id": parsed_project_id,
+            },
+            job_id=job_id,
+        )
 
         return {
             "job_id": job_id,
@@ -758,17 +786,15 @@ def create_app(
             user_id=user.user_id if user else None,
             project_id=body.project_id,
         )
-        published = False
-        if queue_publisher is not None:
-            queue_publisher(
-                {
-                    "job_id": job_id,
-                    "job_type": "literature_ingest",
-                    "object_key": stored.object_key,
-                    "uploaded_file_id": uploaded_file_id,
-                }
-            )
-            published = True
+        published = _publish_job_or_fail(
+            {
+                "job_id": job_id,
+                "job_type": "literature_ingest",
+                "object_key": stored.object_key,
+                "uploaded_file_id": uploaded_file_id,
+            },
+            job_id=job_id,
+        )
         return {
             "job_id": job_id,
             "uploaded_file_id": uploaded_file_id,
@@ -797,11 +823,12 @@ def create_app(
         elif user is not None and workspace_store is not None:
             allowed_projects = workspace_store.get_active_project_ids(user.user_id)
 
+        scoped_owner_id = user.user_id if (user and project_id is None) else None
         if search_handler is not None:
             return search_handler(
                 query=q,
                 top_k=top_k,
-                owner_user_id=user.user_id if user else None,
+                owner_user_id=scoped_owner_id,
                 allowed_project_ids=allowed_projects,
             )
 
@@ -816,7 +843,7 @@ def create_app(
             embedder,
             reranker=reranker,
             final_top_k=top_k,
-            owner_user_id=user.user_id if user else None,
+            owner_user_id=scoped_owner_id,
             allowed_project_ids=allowed_projects,
             include_shared_samples=True,
         )
@@ -870,12 +897,11 @@ def create_app(
             user_id=user.user_id if user else None,
             project_id=body.project_id,
         )
-        published = False
-        if queue_publisher is not None:
-            queue_publisher(
-                {"job_id": created.job_id, "research_id": created.research_id, "job_type": "research", "input_type": "sequence"}
-            )
-            published = True
+        published = _publish_job_or_fail(
+            {"job_id": created.job_id, "research_id": created.research_id, "job_type": "research", "input_type": "sequence"},
+            job_id=created.job_id,
+            research_session_id=getattr(created, "research_session_id", None),
+        )
         return JobAcceptedResponse(
             research_id=created.research_id,
             job_id=created.job_id,
@@ -948,17 +974,16 @@ def create_app(
             user_id=user.user_id if user else None,
             project_id=body.project_id,
         )
-        published = False
-        if queue_publisher is not None:
-            queue_publisher(
-                {
-                    "job_id": created.job_id,
-                    "research_id": created.research_id,
-                    "job_type": "research",
-                    "input_type": input_type,
-                }
-            )
-            published = True
+        published = _publish_job_or_fail(
+            {
+                "job_id": created.job_id,
+                "research_id": created.research_id,
+                "job_type": "research",
+                "input_type": input_type,
+            },
+            job_id=created.job_id,
+            research_session_id=getattr(created, "research_session_id", None),
+        )
         return JobAcceptedResponse(
             research_id=created.research_id,
             job_id=created.job_id,
@@ -1020,12 +1045,11 @@ def create_app(
             user_id=user.user_id if user else None,
             project_id=body.project_id,
         )
-        published = False
-        if queue_publisher is not None:
-            queue_publisher(
-                {"job_id": created.job_id, "research_id": created.research_id, "job_type": "research", "input_type": input_type}
-            )
-            published = True
+        published = _publish_job_or_fail(
+            {"job_id": created.job_id, "research_id": created.research_id, "job_type": "research", "input_type": input_type},
+            job_id=created.job_id,
+            research_session_id=getattr(created, "research_session_id", None),
+        )
         return JobAcceptedResponse(
             research_id=created.research_id,
             job_id=created.job_id,
@@ -1095,16 +1119,15 @@ def build_live_app(database_url: str | None = None) -> FastAPI:
     if not url:
         raise ValueError("DATABASE_URL is required for build_live_app().")
 
-    import psycopg
-
     from biomind.persistence import R2Config, R2Storage, build_r2_client
+    from biomind.persistence.db import ThreadLocalConnection
     from biomind.persistence.jobs import PostgresJobStore
     from biomind.persistence.workspace import PostgresWorkspaceStore
     from biomind.rag.embeddings import BgeTextEmbedder
     from biomind.rag.reranking import BgeReranker
     from biomind.rag.retrieval import PostgresRAGStore
 
-    conn = psycopg.connect(url, autocommit=False)
+    conn = ThreadLocalConnection(url, connect_timeout=20, autocommit=False)
 
     publisher: Callable[[dict[str, Any]], None] | None = None
     try:

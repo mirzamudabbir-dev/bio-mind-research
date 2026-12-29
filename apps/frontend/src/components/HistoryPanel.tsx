@@ -8,6 +8,7 @@ interface HistoryPanelProps {
   onRefresh: () => Promise<void>;
   onOpenReport: (researchId: string) => void;
   onReuseInputs: (item: SavedSessionItem) => void;
+  onCancelJob?: (researchId: string) => Promise<void>;
 }
 
 const STATUS_BADGE: Record<string, { label: string; glyph: string; cls: string }> = {
@@ -54,12 +55,24 @@ export function HistoryPanel({
   onRefresh,
   onOpenReport,
   onReuseInputs,
+  onCancelJob,
 }: HistoryPanelProps) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [modeFilter, setModeFilter] = useState<"all" | InputMode>("all");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+
+  const handleCancelRow = async (researchId: string) => {
+    if (!onCancelJob) return;
+    setCancellingId(researchId);
+    try {
+      await onCancelJob(researchId);
+    } finally {
+      setCancellingId(null);
+    }
+  };
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -236,6 +249,16 @@ export function HistoryPanel({
                     </div>
 
                     <div className="flex shrink-0 gap-2">
+                      {(item.status === "queued" || item.status === "running") && onCancelJob && (
+                        <button
+                          type="button"
+                          disabled={cancellingId === item.research_id}
+                          onClick={() => handleCancelRow(item.research_id)}
+                          className="cursor-pointer rounded-lg border border-danger-border bg-danger-soft px-3 py-2 text-xs font-medium text-danger transition hover:opacity-90 disabled:opacity-50"
+                        >
+                          {cancellingId === item.research_id ? "Cancelling…" : "Cancel"}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => onReuseInputs(item)}

@@ -39,6 +39,7 @@ from biomind.env import load_dotenv
 from biomind.models.dna import DnaBert2Encoder, DnaBertSEncoder, NucleotideTransformerEncoder
 from biomind.models.llm import QwenTextGenerator
 from biomind.persistence import R2Config, R2Storage, build_r2_client
+from biomind.persistence.db import ThreadLocalConnection
 from biomind.persistence.jobs import PostgresJobStore
 from biomind.persistence.workspace import PostgresWorkspaceStore
 from biomind.rag.embeddings import BgeTextEmbedder
@@ -73,8 +74,8 @@ def _build_worker_context():
         "blast_adapter": NcbiBlastAdapter(
             database="core_nt",
             megablast=True,
-            poll_interval_seconds=15.0,
-            max_polls=20,  # up to ~300 s + RTOE wait; polite polling avoids NCBI throttling
+            poll_interval_seconds=12.0,
+            max_polls=15,  # up to ~180 s + RTOE wait; avoids exhausting 600s Modal budget
             hitlist_size=25,
         ),
         "taxonomy_adapter": NcbiTaxonomyAdapter(),
@@ -114,6 +115,7 @@ def _process_batch(
             rag_store=rag_store,
             embedder=embedder,
             worker_id=worker_id,
+            lease_seconds=600,
         )
         print(f"  -> {result.job_id}: {result.outcome}")
         if result.outcome == "retry":
@@ -128,8 +130,10 @@ def _process_batch(
 def _make_graph_factory(workspace_store, rag_store, checkpointer, models):
     def build_scoped_graph(user_id: str | None, project_id: int | None):
         allowed_projects: list[int] | None = None
+        scoped_owner_id: str | None = user_id
         if project_id is not None:
             allowed_projects = [project_id]
+            scoped_owner_id = None  # strict project scope (shared samples + this project only)
         elif user_id is not None:
             allowed_projects = workspace_store.get_active_project_ids(user_id)
 
@@ -138,7 +142,7 @@ def _make_graph_factory(workspace_store, rag_store, checkpointer, models):
             embedder=models["embedder"],
             reranker=models["reranker"],
             final_top_k=5,
-            owner_user_id=user_id,
+            owner_user_id=scoped_owner_id,
             allowed_project_ids=allowed_projects,
             include_shared_samples=True,
         )
@@ -174,32 +178,36 @@ def drain_queue_once(
     processed = 0
     empty_polls = 0
 
-    with psycopg.connect(database_url) as conn, create_postgres_checkpointer(database_url) as checkpointer:
-        job_store = PostgresJobStore(conn)
-        workspace_store = PostgresWorkspaceStore(conn)
-        rag_store = PostgresRAGStore(conn)
-        build_scoped_graph = _make_graph_factory(workspace_store, rag_store, checkpointer, models)
+    conn = ThreadLocalConnection(database_url, connect_timeout=20, autocommit=False)
+    try:
+        with create_postgres_checkpointer(database_url) as checkpointer:
+            job_store = PostgresJobStore(conn)
+            workspace_store = PostgresWorkspaceStore(conn)
+            rag_store = PostgresRAGStore(conn)
+            build_scoped_graph = _make_graph_factory(workspace_store, rag_store, checkpointer, models)
 
-        while processed < max_messages:
-            messages = q_client.pull(batch_size=1, visibility_timeout_ms=300_000)
-            if not messages:
-                empty_polls += 1
-                if empty_polls >= max_empty_polls:
-                    break
-                time.sleep(empty_poll_sleep_seconds)
-                continue
+            while processed < max_messages:
+                messages = q_client.pull(batch_size=1, visibility_timeout_ms=600_000)
+                if not messages:
+                    empty_polls += 1
+                    if empty_polls >= max_empty_polls:
+                        break
+                    time.sleep(empty_poll_sleep_seconds)
+                    continue
 
-            empty_polls = 0
-            processed += _process_batch(
-                messages,
-                q_client=q_client,
-                job_store=job_store,
-                build_scoped_graph=build_scoped_graph,
-                r2_storage=r2_storage,
-                rag_store=rag_store,
-                embedder=models["embedder"],
-                worker_id=worker_id,
-            )
+                empty_polls = 0
+                processed += _process_batch(
+                    messages,
+                    q_client=q_client,
+                    job_store=job_store,
+                    build_scoped_graph=build_scoped_graph,
+                    r2_storage=r2_storage,
+                    rag_store=rag_store,
+                    embedder=models["embedder"],
+                    worker_id=worker_id,
+                )
+    finally:
+        conn.close()
 
     return processed
 
@@ -207,29 +215,33 @@ def drain_queue_once(
 def run_worker_forever(*, poll_interval_seconds: float = 2.0) -> None:
     database_url, q_client, worker_id, r2_storage, models = _build_worker_context()
 
-    with psycopg.connect(database_url) as conn, create_postgres_checkpointer(database_url) as checkpointer:
-        job_store = PostgresJobStore(conn)
-        workspace_store = PostgresWorkspaceStore(conn)
-        rag_store = PostgresRAGStore(conn)
-        build_scoped_graph = _make_graph_factory(workspace_store, rag_store, checkpointer, models)
+    conn = ThreadLocalConnection(database_url, connect_timeout=20, autocommit=False)
+    try:
+        with create_postgres_checkpointer(database_url) as checkpointer:
+            job_store = PostgresJobStore(conn)
+            workspace_store = PostgresWorkspaceStore(conn)
+            rag_store = PostgresRAGStore(conn)
+            build_scoped_graph = _make_graph_factory(workspace_store, rag_store, checkpointer, models)
 
-        print(f"BioMind pull worker '{worker_id}' started (Cloudflare Queues + Postgres).")
-        while True:
-            messages = q_client.pull(batch_size=1, visibility_timeout_ms=300_000)
-            if not messages:
-                time.sleep(poll_interval_seconds)
-                continue
+            print(f"BioMind pull worker '{worker_id}' started (Cloudflare Queues + Postgres).")
+            while True:
+                messages = q_client.pull(batch_size=1, visibility_timeout_ms=600_000)
+                if not messages:
+                    time.sleep(poll_interval_seconds)
+                    continue
 
-            _process_batch(
-                messages,
-                q_client=q_client,
-                job_store=job_store,
-                build_scoped_graph=build_scoped_graph,
-                r2_storage=r2_storage,
-                rag_store=rag_store,
-                embedder=models["embedder"],
-                worker_id=worker_id,
-            )
+                _process_batch(
+                    messages,
+                    q_client=q_client,
+                    job_store=job_store,
+                    build_scoped_graph=build_scoped_graph,
+                    r2_storage=r2_storage,
+                    rag_store=rag_store,
+                    embedder=models["embedder"],
+                    worker_id=worker_id,
+                )
+    finally:
+        conn.close()
 
 
 if __name__ == "__main__":

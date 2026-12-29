@@ -142,9 +142,17 @@ class PostgresJobStore:
                     lease_expires_at = now() + make_interval(secs => %s),
                     updated_at = now()
                 where job_id = %s
+                  and attempt_count < max_attempts
                   and (
                       status = 'queued'
                       or (status = 'running' and (lease_expires_at is null or lease_expires_at < now()))
+                  )
+                  and (
+                      research_session_id is null
+                      or not exists (
+                          select 1 from public.research_sessions rs
+                          where rs.id = research_session_id and rs.status = 'cancelled'
+                      )
                   )
                 returning job_id, research_session_id, job_type, attempt_count, max_attempts, payload_ref;
                 """,
@@ -239,8 +247,26 @@ class PostgresJobStore:
         self._conn.commit()
         return j_id
 
-    def complete_simple_job(self, *, job_id: str, message: str = "Job completed.") -> None:
-        """Mark a non-research job (such as literature_ingest) completed."""
+    def renew_lease(self, job_id: str, *, worker_id: str, lease_seconds: int = 600) -> bool:
+        """Extend the lease for an actively running job owned by worker_id."""
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                update public.research_jobs
+                set lease_expires_at = now() + make_interval(secs => %s),
+                    updated_at = now()
+                where job_id = %s
+                  and status = 'running'
+                  and worker_id = %s;
+                """,
+                (lease_seconds, job_id, worker_id),
+            )
+            renewed = cur.rowcount > 0
+        self._conn.commit()
+        return renewed
+
+    def complete_simple_job(self, *, job_id: str, message: str = "Job completed.") -> bool:
+        """Mark a non-research job (such as literature_ingest) completed if still running."""
         with self._conn.cursor() as cur:
             cur.execute(
                 """
@@ -251,18 +277,22 @@ class PostgresJobStore:
                     last_error = null,
                     completed_at = now(),
                     updated_at = now()
-                where job_id = %s;
+                where job_id = %s
+                  and status = 'running';
                 """,
                 (job_id,),
             )
-            cur.execute(
-                """
-                insert into public.job_events (job_id, event_type, stage, message)
-                values (%s, 'completed', 'worker', %s);
-                """,
-                (job_id, message),
-            )
+            updated = cur.rowcount > 0
+            if updated:
+                cur.execute(
+                    """
+                    insert into public.job_events (job_id, event_type, stage, message)
+                    values (%s, 'completed', 'worker', %s);
+                    """,
+                    (job_id, message),
+                )
         self._conn.commit()
+        return updated
 
     def get_job_status(self, job_id: str) -> dict[str, Any] | None:
         with self._conn.cursor() as cur:
@@ -298,9 +328,32 @@ class PostgresJobStore:
         report: Mapping[str, Any],
         verification_results: list[Mapping[str, Any]] | None = None,
         report_r2_key: str | None = None,
-    ) -> None:
-        """Persist one canonical report and mark job + session completed atomically."""
+    ) -> bool:
+        """Persist one canonical report and mark job + session completed atomically.
+
+        Guards against overwriting jobs that were cancelled while running.
+        Returns True if the job transitioned from running -> completed.
+        """
         with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                update public.research_jobs
+                set status = 'completed',
+                    lease_expires_at = null,
+                    error_category = null,
+                    last_error = null,
+                    completed_at = now(),
+                    updated_at = now()
+                where job_id = %s
+                  and status = 'running';
+                """,
+                (job_id,),
+            )
+            if cur.rowcount == 0:
+                # Job was cancelled (or already completed) while in flight; do not overwrite.
+                self._conn.commit()
+                return False
+
             cur.execute(
                 """
                 insert into public.research_reports (
@@ -342,22 +395,10 @@ class PostgresJobStore:
                 )
             cur.execute(
                 """
-                update public.research_jobs
-                set status = 'completed',
-                    lease_expires_at = null,
-                    error_category = null,
-                    last_error = null,
-                    completed_at = now(),
-                    updated_at = now()
-                where job_id = %s;
-                """,
-                (job_id,),
-            )
-            cur.execute(
-                """
                 update public.research_sessions
                 set status = 'completed', updated_at = now()
-                where id = %s;
+                where id = %s
+                  and status in ('queued', 'running');
                 """,
                 (research_session_id,),
             )
@@ -369,6 +410,7 @@ class PostgresJobStore:
                 (job_id,),
             )
         self._conn.commit()
+        return True
 
     def record_failure(
         self,
@@ -381,7 +423,10 @@ class PostgresJobStore:
         max_attempts: int,
         research_session_id: int | None = None,
     ) -> str:
-        """Mark a job queued (for retry), failed (permanent), or dlq (retries exhausted)."""
+        """Mark a job queued (for retry), failed (permanent), or dlq (retries exhausted).
+
+        Guards against overwriting already cancelled or completed jobs.
+        """
         if retryable and attempt_count < max_attempts:
             next_status = "queued"
         elif retryable:
@@ -398,13 +443,22 @@ class PostgresJobStore:
                     error_category = %s,
                     last_error = %s,
                     updated_at = now()
-                where job_id = %s;
+                where job_id = %s
+                  and status in ('queued', 'running');
                 """,
                 (next_status, error_category, error_message[:1000], job_id),
             )
+            if cur.rowcount == 0:
+                self._conn.commit()
+                return "cancelled"
             if research_session_id is not None and next_status in {"failed", "dlq"}:
                 cur.execute(
-                    "update public.research_sessions set status = 'failed', updated_at = now() where id = %s;",
+                    """
+                    update public.research_sessions
+                    set status = 'failed', updated_at = now()
+                    where id = %s
+                      and status in ('queued', 'running');
+                    """,
                     (research_session_id,),
                 )
             cur.execute(

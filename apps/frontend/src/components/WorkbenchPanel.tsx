@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef } from "react";
+import { Suspense, lazy, useId, useMemo, useRef } from "react";
 import type {
   InputMode,
   JobEvent,
@@ -7,8 +7,12 @@ import type {
   ResearchStatusResponse,
   VariantFormat,
 } from "../api";
-import { ReportView } from "./ReportView";
+import { DnaCardLoader } from "./DnaCardLoader";
 import { ThemeSelect } from "./ThemeSelect";
+
+const ReportView = lazy(() =>
+  import("./ReportView").then((m) => ({ default: m.ReportView })),
+);
 
 const MODES: Array<{ id: InputMode; label: string; help: string; code: string }> = [
   { id: "sequence", label: "DNA Sequence", help: "Plain letters or FASTA text", code: "SEQ" },
@@ -1147,7 +1151,9 @@ export function WorkbenchPanel(props: WorkbenchPanelProps) {
               Open full dossier view →
             </button>
           </div>
-          <ReportView envelope={props.report} />
+          <Suspense fallback={<div className="bm-card rounded-2xl p-6"><DnaCardLoader label="Rendering dossier…" /></div>}>
+            <ReportView envelope={props.report} />
+          </Suspense>
         </div>
       )}
     </div>

@@ -9,16 +9,18 @@ Handles two job types over Cloudflare Queues (NO Celery, NO Redis):
 from __future__ import annotations
 
 import json
+import threading
 from dataclasses import dataclass
 from typing import Any, Callable, Literal
 
 from biomind.agents import make_initial_state
 from biomind.bioinformatics.errors import ExternalServiceError
+from biomind.persistence.db import ThreadLocalConnection
 from biomind.persistence.jobs import PostgresJobStore
 from biomind.rag.chunking import chunk_document
 from biomind.rag.parsing import UnsupportedDocumentError, parse_document_bytes
 
-ProcessOutcome = Literal["completed", "duplicate_skipped", "retry", "failed", "dlq"]
+ProcessOutcome = Literal["completed", "duplicate_skipped", "cancelled_skipped", "retry", "failed", "dlq"]
 
 
 @dataclass(frozen=True)
@@ -42,7 +44,8 @@ def process_queue_message(
     rag_store: Any = None,
     embedder: Any = None,
     worker_id: str = "biomind-worker-1",
-    lease_seconds: int = 300,
+    lease_seconds: int = 600,
+    heartbeat_interval_seconds: float = 120.0,
 ) -> ProcessResult:
     """Process one Cloudflare Queue message idempotently."""
     job_id = str(body.get("job_id") or "").strip()
@@ -52,6 +55,28 @@ def process_queue_message(
     claimed = job_store.claim_job(job_id, worker_id=worker_id, lease_seconds=lease_seconds)
     if claimed is None:
         return ProcessResult(job_id=job_id, lease_id=lease_id, outcome="duplicate_skipped")
+
+    stop_heartbeat = threading.Event()
+    heartbeat_thread: threading.Thread | None = None
+    can_heartbeat = (
+        hasattr(job_store, "renew_lease")
+        and isinstance(getattr(job_store, "_conn", None), ThreadLocalConnection)
+        and heartbeat_interval_seconds > 0
+    )
+    if can_heartbeat:
+        def _heartbeat() -> None:
+            while not stop_heartbeat.wait(heartbeat_interval_seconds):
+                try:
+                    renewed = job_store.renew_lease(
+                        job_id, worker_id=worker_id, lease_seconds=lease_seconds
+                    )
+                    if not renewed:
+                        break
+                except Exception:
+                    continue
+
+        heartbeat_thread = threading.Thread(target=_heartbeat, daemon=True)
+        heartbeat_thread.start()
 
     try:
         # --------------------------------------------------------------
@@ -84,8 +109,12 @@ def process_queue_message(
                 if ingest_result.skipped_duplicate
                 else f"Indexed '{filename}' into {ingest_result.chunk_count} searchable chunks."
             )
-            job_store.complete_simple_job(job_id=job_id, message=msg)
-            return ProcessResult(job_id=job_id, lease_id=lease_id, outcome="completed")
+            completed = job_store.complete_simple_job(job_id=job_id, message=msg)
+            return ProcessResult(
+                job_id=job_id,
+                lease_id=lease_id,
+                outcome="cancelled_skipped" if completed is False else "completed",
+            )
 
         # --------------------------------------------------------------
         # Branch B: Research workflow (LangGraph, scoped to user/project)
@@ -130,13 +159,17 @@ def process_queue_message(
                 report_r2_key = None
 
         if claimed.research_session_id is not None:
-            job_store.complete_research_job(
+            completed = job_store.complete_research_job(
                 job_id=job_id,
                 research_session_id=claimed.research_session_id,
                 report=report,
                 verification_results=verification_results,
                 report_r2_key=report_r2_key,
             )
+            if completed is False:
+                return ProcessResult(
+                    job_id=job_id, lease_id=lease_id, outcome="cancelled_skipped"
+                )
         return ProcessResult(job_id=job_id, lease_id=lease_id, outcome="completed")
 
     except (ValueError, UnsupportedDocumentError) as error:
@@ -160,6 +193,8 @@ def process_queue_message(
             max_attempts=claimed.max_attempts,
             research_session_id=claimed.research_session_id,
         )
+        if status == "cancelled":
+            return ProcessResult(job_id=job_id, lease_id=lease_id, outcome="cancelled_skipped")
         if status == "queued":
             delay = min(10 * (2 ** (claimed.attempt_count - 1)), 120)
             return ProcessResult(
@@ -176,9 +211,15 @@ def process_queue_message(
             max_attempts=claimed.max_attempts,
             research_session_id=claimed.research_session_id,
         )
+        if status == "cancelled":
+            return ProcessResult(job_id=job_id, lease_id=lease_id, outcome="cancelled_skipped")
         if status == "queued":
             delay = min(15 * (2 ** (claimed.attempt_count - 1)), 180)
             return ProcessResult(
                 job_id=job_id, lease_id=lease_id, outcome="retry", retry_delay_seconds=delay
             )
         return ProcessResult(job_id=job_id, lease_id=lease_id, outcome="dlq" if status == "dlq" else "failed")
+    finally:
+        stop_heartbeat.set()
+        if heartbeat_thread is not None:
+            heartbeat_thread.join(timeout=1.0)
