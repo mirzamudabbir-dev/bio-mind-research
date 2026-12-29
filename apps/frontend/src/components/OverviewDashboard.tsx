@@ -309,13 +309,15 @@ export function OverviewDashboard({
             <h2 className="bm-display mt-1 text-base font-semibold tracking-tight text-ink">
               Verified Pipeline
             </h2>
-            <ul className="mt-4 space-y-2.5 text-xs">
+            <ul className="mt-4 space-y-2 text-xs">
               {[
-                { name: "DNABERT-2 117M", role: "Sequence representation", dot: "bg-bio" },
-                { name: "BGE-small-en-v1.5", role: "Dense embeddings", dot: "bg-brand" },
+                { name: "DNABERT-2 117M", role: "768-dim BPE sequence encoder (base)", dot: "bg-bio" },
+                { name: "NT-v2 500M", role: "1024-dim 6-mer & masked-LM (base)", dot: "bg-bio" },
+                { name: "BGE-small-en-v1.5", role: "384-dim dense text embeddings", dot: "bg-brand" },
                 { name: "PostgreSQL + pgvector", role: "FTS + vector hybrid store", dot: "bg-brand" },
-                { name: "RRF + BGE-reranker", role: "Fusion & cross-encoding", dot: "bg-neural" },
-                { name: "Qwen3-0.6B", role: "Report synthesis baseline", dot: "bg-warning" },
+                { name: "RRF + BGE-reranker-base", role: "Fusion & cross-encoder reranking", dot: "bg-neural" },
+                { name: "Qwen3-4B", role: "Report synthesis LLM (base)", dot: "bg-warning" },
+                { name: "BLASTn · VEP · ClinVar · gnomAD", role: "Database evidence (+ AlphaGenome opt.)", dot: "bg-bio" },
               ].map((mod) => (
                 <li
                   key={mod.name}
