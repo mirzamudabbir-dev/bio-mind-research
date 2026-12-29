@@ -1742,18 +1742,24 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
         )
 
         # Compact KPI strip for the top of the dossier
+        sp_panel_res = seq_analysis.get("species_panel_result")
+        prot_res = seq_analysis.get("protein_analysis")
         active_models = [
             name
             for name, present in (
                 ("DNABERT-2", bool(dnabert_sum)),
+                ("DNABERT-S", bool(sp_panel_res)),
                 ("NT-v2-500M", bool(nt_sum)),
                 ("BGE-RAG", bool(citations)),
                 ("AlphaGenome", any(a.get("source_name") == "AlphaGenome API (v2)" and a.get("status") == "annotated" for a in variant_anns)),
+                ("Qwen3", deps.llm is not None),
             )
             if present
         ]
         annotated_sources = sum(1 for a in variant_anns if a.get("status") == "annotated")
         if blast_details and blast_details.get("status") == "matched":
+            annotated_sources += 1
+        if prot_res and prot_res.get("status") == "matched":
             annotated_sources += 1
         passed_checks = sum(1 for c in checks_list if c.get("passed"))
         bg_det = state.get("blood_group_detection") or {}

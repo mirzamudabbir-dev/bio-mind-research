@@ -309,30 +309,61 @@ export function OverviewDashboard({
             <h2 className="bm-display mt-1 text-base font-semibold tracking-tight text-ink">
               Verified Pipeline
             </h2>
-            <ul className="mt-4 space-y-2 text-xs">
+            <div className="mt-4 space-y-3.5 text-xs">
               {[
-                { name: "DNABERT-2 117M", role: "768-dim BPE sequence encoder (base)", dot: "bg-bio" },
-                { name: "NT-v2 500M", role: "1024-dim 6-mer & masked-LM (base)", dot: "bg-bio" },
-                { name: "BGE-small-en-v1.5", role: "384-dim dense text embeddings", dot: "bg-brand" },
-                { name: "PostgreSQL + pgvector", role: "FTS + vector hybrid store", dot: "bg-brand" },
-                { name: "RRF + BGE-reranker-base", role: "Fusion & cross-encoder reranking", dot: "bg-neural" },
-                { name: "Qwen3-4B", role: "Report synthesis LLM (base)", dot: "bg-warning" },
-                { name: "BLASTn · VEP · ClinVar · gnomAD", role: "Database evidence (+ AlphaGenome opt.)", dot: "bg-bio" },
-              ].map((mod) => (
-                <li
-                  key={mod.name}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-line-subtle bg-surface-subtle/60 px-3.5 py-2.5"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span className={`size-2 rounded-full ${mod.dot}`} aria-hidden="true" />
-                    <div>
-                      <div className="font-mono text-[0.75rem] font-semibold text-ink">{mod.name}</div>
-                      <div className="text-[0.68rem] text-ink-muted">{mod.role}</div>
-                    </div>
-                  </div>
-                </li>
+                {
+                  group: "AI Models",
+                  items: [
+                    { name: "DNABERT-2 117M", role: "768-dim BPE sequence encoder", dot: "bg-bio" },
+                    { name: "DNABERT-S 117M", role: "768-dim curated species panel", dot: "bg-bio" },
+                    { name: "NT-v2 500M", role: "1024-dim 6-mer & masked-LM", dot: "bg-bio" },
+                    { name: "BGE-small-en-v1.5", role: "384-dim dense text embeddings", dot: "bg-brand" },
+                    { name: "RRF + BGE-reranker-base", role: "Hybrid fusion & reranking", dot: "bg-neural" },
+                    { name: "Qwen3-4B", role: "Report synthesis LLM (0.6B baseline)", dot: "bg-warning" },
+                  ],
+                },
+                {
+                  group: "Bioinformatics & Databases",
+                  items: [
+                    { name: "BLASTn · Taxonomy LCA", role: "NCBI core_nt megablast species ID", dot: "bg-bio" },
+                    { name: "EBI HMMER · UniProtKB", role: "6-frame ORF protein, domain & GO", dot: "bg-bio" },
+                    { name: "VEP · ClinVar · gnomAD", role: "Variant facts (+ AlphaGenome v2 opt.)", dot: "bg-bio" },
+                    { name: "ABO / RhD Blood Group", role: "Ensembl-verified & ISBT gene panel", dot: "bg-brand" },
+                    { name: "Europe PMC", role: "Open-access literature ingestion", dot: "bg-neural" },
+                  ],
+                },
+                {
+                  group: "Platform & Infra",
+                  items: [
+                    { name: "PostgreSQL + pgvector", role: "FTS, vectors & LangGraph checkpoints", dot: "bg-brand" },
+                    { name: "Cloudflare Edge · Queues · R2", role: "Gateway, async jobs & archive", dot: "bg-brand" },
+                    { name: "Modal L4 GPU · FastAPI", role: "Scale-to-zero API & worker", dot: "bg-warning" },
+                  ],
+                },
+              ].map((section) => (
+                <div key={section.group} className="space-y-1.5">
+                  <p className="font-mono text-[0.6rem] font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                    {section.group}
+                  </p>
+                  <ul className="space-y-1.5">
+                    {section.items.map((mod) => (
+                      <li
+                        key={mod.name}
+                        className="flex items-center gap-2.5 rounded-xl border border-line-subtle bg-surface-subtle/60 px-3 py-2"
+                      >
+                        <span className={`size-1.5 shrink-0 rounded-full ${mod.dot}`} aria-hidden="true" />
+                        <div className="min-w-0">
+                          <div className="truncate font-mono text-[0.72rem] font-semibold text-ink">
+                            {mod.name}
+                          </div>
+                          <div className="truncate text-[0.66rem] text-ink-muted">{mod.role}</div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ))}
-            </ul>
+            </div>
           </div>
 
           <button
