@@ -225,6 +225,8 @@ export interface SavedSessionItem {
   updated_at: string;
 }
 
+export type DocumentAccessScope = "personal" | "projects" | "shared_all";
+
 export interface KnowledgeDoc {
   id: number;
   source_key: string;
@@ -235,6 +237,11 @@ export interface KnowledgeDoc {
   project_id: number | null;
   project_name: string | null;
   is_shared_sample: boolean;
+  access_scope?: DocumentAccessScope;
+  shared_project_ids?: number[];
+  shared_projects?: Array<{ id: number; name: string }>;
+  owner_id?: string | null;
+  can_manage_access?: boolean;
   error_message: string | null;
   created_at: string;
 }
@@ -877,11 +884,15 @@ export async function fetchKnowledgeDocuments(projectId?: number | null): Promis
 export async function uploadKnowledgeDocument(
   file: File,
   projectId?: number | null,
+  accessScope?: DocumentAccessScope,
 ): Promise<UploadAcceptedResponse> {
   const form = new FormData();
   form.append("file", file);
   if (projectId !== null && projectId !== undefined) {
     form.append("project_id", String(projectId));
+  }
+  if (accessScope) {
+    form.append("access_scope", accessScope);
   }
   const resp = await fetch(`${API_BASE}/api/v1/literature/ingest`, {
     method: "POST",
@@ -909,6 +920,29 @@ export async function removeProjectMember(projectId: number, memberId: number): 
     },
   );
   if (!resp.ok) throw new Error(await parseError(resp));
+}
+
+export async function updateDocumentAccess(
+  documentId: number,
+  accessScope: DocumentAccessScope,
+  projectIds: number[] = [],
+): Promise<{
+  document_id: number;
+  source_key: string;
+  access_scope: DocumentAccessScope;
+  project_id: number | null;
+  shared_project_ids: number[];
+}> {
+  const resp = await fetch(
+    `${API_BASE}/api/v1/literature/documents/${documentId}/access`,
+    {
+      method: "PATCH",
+      headers: await authHeaders({ "content-type": "application/json" }),
+      body: JSON.stringify({ access_scope: accessScope, project_ids: projectIds }),
+    },
+  );
+  if (!resp.ok) throw new Error(await parseError(resp));
+  return resp.json();
 }
 
 export async function deleteKnowledgeDocument(documentId: number): Promise<void> {
@@ -968,11 +1002,16 @@ export async function searchEuropePmc(query: string, limit = 6): Promise<EuropeP
 export async function importEuropePmcPaper(
   identifier: string,
   projectId?: number | null,
+  accessScope?: DocumentAccessScope,
 ): Promise<UploadAcceptedResponse & { content_mode?: string }> {
   const resp = await fetch(`${API_BASE}/api/v1/literature/import`, {
     method: "POST",
     headers: await authHeaders({ "content-type": "application/json" }),
-    body: JSON.stringify({ identifier, project_id: projectId ?? null }),
+    body: JSON.stringify({
+      identifier,
+      project_id: projectId ?? null,
+      access_scope: accessScope ?? null,
+    }),
   });
   if (!resp.ok) throw new Error(await parseError(resp));
   return resp.json();

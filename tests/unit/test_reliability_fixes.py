@@ -85,7 +85,7 @@ def test_rag_scoping_includes_personal_docs_when_user_has_projects() -> None:
     dense_sql, dense_params = captured_sql[0]
     assert "d.is_shared_sample = true" in dense_sql
     assert "d.project_id = any(%s)" in dense_sql
-    assert "(d.user_id = %s and d.project_id is null)" in dense_sql
+    assert "(d.user_id = %s and d.project_id is null and d.access_scope = 'personal')" in dense_sql
     assert [7] in dense_params
     assert "user-1" in dense_params
 
@@ -440,3 +440,106 @@ def test_budget_list_truncates_large_prompt_sections() -> None:
 def test_thread_local_connection_rejects_empty_url() -> None:
     with pytest.raises(ValueError):
         ThreadLocalConnection("   ")
+
+
+def test_rag_scoping_includes_shared_all_and_project_shares() -> None:
+    captured: list[tuple[str, tuple[Any, ...]]] = []
+
+    class _Cur:
+        def __enter__(self) -> "_Cur":
+            return self
+
+        def __exit__(self, *args: Any) -> None:
+            return None
+
+        def execute(self, sql: str, params: tuple[Any, ...] = ()) -> None:
+            captured.append((" ".join(sql.lower().split()), params))
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return []
+
+        def fetchone(self) -> tuple[Any, ...]:
+            return (1,)
+
+    class _Conn:
+        def cursor(self) -> _Cur:
+            return _Cur()
+
+        def commit(self) -> None:
+            return None
+
+        def rollback(self) -> None:
+            return None
+
+    class _Emb:
+        model_id = "BAAI/bge-small-en-v1.5"
+        revision = "rev"
+        dimension = TEXT_EMBEDDING_DIM
+
+        def embed_query(self, q: str) -> list[float]:
+            return [0.01] * TEXT_EMBEDDING_DIM
+
+    store = PostgresRAGStore(_Conn())
+    store.hybrid_search(
+        "ABO",
+        _Emb(),
+        owner_user_id="user-1",
+        allowed_project_ids=[7],
+        include_shared_samples=True,
+    )
+    sql = captured[0][0]
+    assert "d.access_scope = 'shared_all'" in sql
+    assert "public.document_project_shares" in sql
+    assert "d.access_scope = 'personal'" in sql
+
+
+def test_api_patch_document_access_validation_and_permissions() -> None:
+    from biomind.auth import AuthenticatedUser
+
+    class _Auth:
+        def verify_bearer_header(self, header: str | None) -> AuthenticatedUser:
+            return AuthenticatedUser(user_id="u1", email="u1@example.com", display_name="User 1")
+
+    class _Ws:
+        def get_or_upsert_profile(self, **kwargs: Any) -> dict[str, Any]:
+            return {"id": "u1"}
+
+        def update_document_access(
+            self, *, document_id: int, user_id: str, access_scope: str, project_ids: list[int] | None = None
+        ) -> dict[str, Any]:
+            if document_id == 1:
+                raise PermissionError("Starter sample papers are always shared.")
+            if access_scope == "projects" and not project_ids:
+                raise ValueError("Select at least one project.")
+            return {
+                "document_id": document_id,
+                "source_key": "notes.pdf",
+                "access_scope": access_scope,
+                "project_id": project_ids[0] if project_ids else None,
+                "shared_project_ids": project_ids or [],
+            }
+
+    app = create_app(workspace_store=_Ws(), auth_verifier=_Auth())  # type: ignore[arg-type]
+    client = TestClient(app)
+
+    r_ok = client.patch(
+        "/api/v1/literature/documents/4/access",
+        json={"access_scope": "projects", "project_ids": [1, 2]},
+        headers={"Authorization": "Bearer ok"},
+    )
+    assert r_ok.status_code == 200
+    assert r_ok.json()["shared_project_ids"] == [1, 2]
+
+    r_shared = client.patch(
+        "/api/v1/literature/documents/1/access",
+        json={"access_scope": "personal"},
+        headers={"Authorization": "Bearer ok"},
+    )
+    assert r_shared.status_code == 403
+
+    r_bad = client.patch(
+        "/api/v1/literature/documents/4/access",
+        json={"access_scope": "projects", "project_ids": []},
+        headers={"Authorization": "Bearer ok"},
+    )
+    assert r_bad.status_code == 422

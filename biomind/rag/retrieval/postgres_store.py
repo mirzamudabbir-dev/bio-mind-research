@@ -178,6 +178,7 @@ class PostgresRAGStore:
         user_id: str | None = None,
         project_id: int | None = None,
         is_shared_sample: bool = False,
+        access_scope: str | None = None,
     ) -> IngestResult:
         """Save a document and its chunks once; skip if already ingested with same fingerprint."""
         if embedder.dimension != TEXT_EMBEDDING_DIM:
@@ -185,6 +186,15 @@ class PostgresRAGStore:
                 f"Text embedder must produce {TEXT_EMBEDDING_DIM}-dim vectors, "
                 f"got {embedder.dimension}."
             )
+        resolved_scope = access_scope or (
+            "shared_all"
+            if is_shared_sample
+            else "projects"
+            if project_id is not None
+            else "personal"
+        )
+        if resolved_scope not in {"personal", "projects", "shared_all"}:
+            raise ValueError(f"Invalid access_scope: {resolved_scope!r}.")
 
         check_sql = """
             select id, ingestion_status, chunk_count
@@ -222,9 +232,9 @@ class PostgresRAGStore:
                 insert into public.documents (
                     uploaded_file_id, publication_id, source_key, source_type, title,
                     content_checksum, parser_version, embedding_model, embedding_revision,
-                    ingestion_status, user_id, project_id, is_shared_sample, metadata
+                    ingestion_status, user_id, project_id, is_shared_sample, access_scope, metadata
                 )
-                values (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'processing', %s, %s, %s, %s::jsonb)
+                values (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'processing', %s, %s, %s, %s, %s::jsonb)
                 returning id;
             """
             with self._conn.cursor() as cur:
@@ -243,10 +253,20 @@ class PostgresRAGStore:
                         user_id,
                         project_id,
                         is_shared_sample,
+                        resolved_scope,
                         json.dumps(document.metadata),
                     ),
                 )
                 document_id = int(cur.fetchone()[0])
+                if project_id is not None and resolved_scope == "projects":
+                    cur.execute(
+                        """
+                        insert into public.document_project_shares (document_id, project_id, shared_by)
+                        values (%s, %s, %s)
+                        on conflict (document_id, project_id) do nothing;
+                        """,
+                        (document_id, project_id, user_id),
+                    )
             self._conn.commit()
         else:
             document_id = int(existing[0])
@@ -364,16 +384,22 @@ class PostgresRAGStore:
             extra_clauses.append("c.metadata @> %s::jsonb")
             extra_params.append(json.dumps(filters))
 
-        # Project/personal privacy scoping when caller passes user or project context.
+        # Project/personal/global privacy scoping when caller passes user or project context.
         if owner_user_id is not None or allowed_project_ids is not None:
             scope_parts: list[str] = []
             if include_shared_samples:
-                scope_parts.append("d.is_shared_sample = true")
+                scope_parts.append("(d.is_shared_sample = true or d.access_scope = 'shared_all')")
             if allowed_project_ids:
-                scope_parts.append("d.project_id = any(%s)")
-                extra_params.append(list(allowed_project_ids))
+                proj_list = list(allowed_project_ids)
+                scope_parts.append(
+                    "(d.project_id = any(%s) or exists ("
+                    "select 1 from public.document_project_shares dps "
+                    "where dps.document_id = d.id and dps.project_id = any(%s)"
+                    "))"
+                )
+                extra_params.extend([proj_list, proj_list])
             if owner_user_id is not None:
-                scope_parts.append("(d.user_id = %s and d.project_id is null)")
+                scope_parts.append("(d.user_id = %s and d.project_id is null and d.access_scope = 'personal')")
                 extra_params.append(owner_user_id)
             if scope_parts:
                 extra_clauses.append("(" + " or ".join(scope_parts) + ")")

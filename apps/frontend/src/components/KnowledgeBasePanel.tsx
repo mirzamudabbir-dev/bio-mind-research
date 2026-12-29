@@ -8,7 +8,9 @@ import {
   importEuropePmcPaper,
   searchEuropePmc,
   searchKnowledgeBase,
+  updateDocumentAccess,
   uploadKnowledgeDocument,
+  type DocumentAccessScope,
   type EuropePmcHit,
   type KnowledgeDoc,
   type LiteraturePassage,
@@ -33,6 +35,67 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
   const [error, setError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [editingDoc, setEditingDoc] = useState<KnowledgeDoc | null>(null);
+  const [editScope, setEditScope] = useState<DocumentAccessScope>("personal");
+  const [editProjectIds, setEditProjectIds] = useState<number[]>([]);
+  const [savingAccess, setSavingAccess] = useState(false);
+
+  const parseUploadScope = (): { projectId: number | null; accessScope: DocumentAccessScope } => {
+    if (targetProjectId === "shared_all") return { projectId: null, accessScope: "shared_all" };
+    if (targetProjectId) return { projectId: Number(targetProjectId), accessScope: "projects" };
+    return { projectId: null, accessScope: "personal" };
+  };
+
+  const openAccessModal = (doc: KnowledgeDoc) => {
+    const scope: DocumentAccessScope =
+      doc.access_scope ?? (doc.project_id ? "projects" : "personal");
+    setEditScope(scope);
+    setEditProjectIds(
+      doc.shared_project_ids && doc.shared_project_ids.length > 0
+        ? [...doc.shared_project_ids]
+        : doc.project_id
+          ? [doc.project_id]
+          : [],
+    );
+    setError(null);
+    setEditingDoc(doc);
+  };
+
+  const toggleEditProject = (pid: number) => {
+    setEditProjectIds((prev) =>
+      prev.includes(pid) ? prev.filter((x) => x !== pid) : [...prev, pid],
+    );
+  };
+
+  const handleSaveAccess = async () => {
+    if (!editingDoc) return;
+    if (editScope === "projects" && editProjectIds.length === 0) {
+      setError("Select at least one project or switch to Personal / All projects.");
+      return;
+    }
+    setError(null);
+    setSavingAccess(true);
+    try {
+      await updateDocumentAccess(
+        editingDoc.id,
+        editScope,
+        editScope === "projects" ? editProjectIds : [],
+      );
+      setJobMessage(
+        editScope === "personal"
+          ? `"${editingDoc.source_key}" is now Personal only.`
+          : editScope === "shared_all"
+            ? `"${editingDoc.source_key}" is now available to all projects and personal.`
+            : `"${editingDoc.source_key}" access updated for ${editProjectIds.length} project(s).`,
+      );
+      setEditingDoc(null);
+      await loadDocs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update document access.");
+    } finally {
+      setSavingAccess(false);
+    }
+  };
   const [kbQuery, setKbQuery] = useState("");
   const [kbSearching, setKbSearching] = useState(false);
   const [kbResults, setKbResults] = useState<LiteraturePassage[] | null>(null);
@@ -48,7 +111,8 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
     setError(null);
     setKbSearching(true);
     try {
-      const pid = targetProjectId ? Number(targetProjectId) : null;
+      const pid =
+        targetProjectId && targetProjectId !== "shared_all" ? Number(targetProjectId) : null;
       const res = await searchKnowledgeBase(kbQuery.trim(), 5, pid);
       setKbResults(res.passages ?? []);
       setKbDurationMs(res.duration_ms);
@@ -64,8 +128,8 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
     setJobMessage(null);
     setEpmcBusy(true);
     try {
-      const pid = targetProjectId ? Number(targetProjectId) : null;
-      const accepted = await importEuropePmcPaper(identifier, pid);
+      const { projectId: pid, accessScope } = parseUploadScope();
+      const accepted = await importEuropePmcPaper(identifier, pid, accessScope);
       setActiveJobId(accepted.job_id);
       setJobMessage(
         `Imported ${accepted.filename} (${accepted.content_mode === "fulltext_xml" ? "full-text XML" : "abstract XML"}) to R2. Indexing…`,
@@ -191,8 +255,8 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
     }
     setUploading(true);
     try {
-      const pid = targetProjectId ? Number(targetProjectId) : null;
-      const accepted = await uploadKnowledgeDocument(selectedFile, pid);
+      const { projectId: pid, accessScope } = parseUploadScope();
+      const accepted = await uploadKnowledgeDocument(selectedFile, pid, accessScope);
       setActiveJobId(accepted.job_id);
       setJobMessage(`Uploaded ${accepted.filename} to R2. Waiting for worker indexing…`);
       setSelectedFile(null);
@@ -459,6 +523,7 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
                   onChange={setTargetProjectId}
                   className="min-w-44"
                   options={[
+                    { value: "shared_all", label: "All projects & personal", hint: "Shared across workspaces" },
                     { value: "", label: "Personal (only me)", hint: "Private corpus" },
                     ...editableProjects.map((p) => ({
                       value: String(p.id),
@@ -547,11 +612,35 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
                         )}
                       </td>
                       <td className="py-3 pr-4 text-xs">
-                        {doc.is_shared_sample
-                          ? "Shared starter"
-                          : doc.project_name
-                            ? `Project: ${doc.project_name}`
-                            : "Personal"}
+                        {doc.is_shared_sample ? (
+                          <span className="inline-flex rounded-full border border-line bg-surface-muted px-2 py-0.5 font-mono text-[0.65rem] text-ink-secondary">
+                            Shared starter
+                          </span>
+                        ) : doc.access_scope === "shared_all" ? (
+                          <span className="inline-flex rounded-full border border-bio-border bg-bio-soft px-2 py-0.5 font-mono text-[0.65rem] font-medium text-bio-ink">
+                            All projects &amp; personal
+                          </span>
+                        ) : doc.access_scope === "projects" || (doc.shared_projects && doc.shared_projects.length > 0) ? (
+                          <span className="inline-flex flex-wrap gap-1">
+                            {(doc.shared_projects && doc.shared_projects.length > 0
+                              ? doc.shared_projects
+                              : doc.project_name
+                                ? [{ id: doc.project_id ?? 0, name: doc.project_name }]
+                                : []
+                            ).map((sp) => (
+                              <span
+                                key={sp.id}
+                                className="inline-flex rounded-full border border-brand-soft-border bg-brand-soft px-2 py-0.5 font-mono text-[0.65rem] text-brand-ink"
+                              >
+                                {sp.name}
+                              </span>
+                            ))}
+                          </span>
+                        ) : (
+                          <span className="inline-flex rounded-full border border-line bg-surface-subtle px-2 py-0.5 font-mono text-[0.65rem] text-ink-muted">
+                            Personal only
+                          </span>
+                        )}
                       </td>
                       <td className="py-3 pr-4 font-mono text-xs uppercase text-ink-muted">
                         {doc.source_type}
@@ -595,13 +684,24 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
                             </button>
                           </div>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(doc.id)}
-                            className="cursor-pointer rounded-md border border-line px-2.5 py-1 text-[0.7rem] font-medium text-ink-muted transition hover:border-danger-border hover:bg-danger-soft hover:text-danger"
-                          >
-                            Delete
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            {doc.can_manage_access !== false && (
+                              <button
+                                type="button"
+                                onClick={() => openAccessModal(doc)}
+                                className="cursor-pointer rounded-md border border-line px-2.5 py-1 text-[0.7rem] font-medium text-ink-secondary transition hover:border-brand-soft-border hover:bg-brand-soft hover:text-brand-ink"
+                              >
+                                Access
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(doc.id)}
+                              className="cursor-pointer rounded-md border border-line px-2.5 py-1 text-[0.7rem] font-medium text-ink-muted transition hover:border-danger-border hover:bg-danger-soft hover:text-danger"
+                            >
+                              Delete
+                            </button>
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -612,6 +712,124 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
           </div>
         )}
       </section>
+
+      {editingDoc && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Manage document access"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          onClick={() => !savingAccess && setEditingDoc(null)}
+        >
+          <div
+            className="bm-card-glow w-full max-w-md rounded-2xl p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p className="font-mono text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-bio-ink">
+              Document Access Control
+            </p>
+            <h3 className="bm-display mt-1 truncate text-lg font-bold text-ink">
+              {editingDoc.source_key}
+            </h3>
+            <p className="mt-1 text-xs text-ink-muted">
+              Choose whether this document stays private, is shared with specific team projects, or is available across all projects and personal runs.
+            </p>
+
+            <div className="mt-4 space-y-2.5">
+              {(
+                [
+                  {
+                    id: "personal" as DocumentAccessScope,
+                    title: "Personal only",
+                    desc: "Visible only in your personal workspace.",
+                  },
+                  {
+                    id: "projects" as DocumentAccessScope,
+                    title: "Selected project(s)",
+                    desc: "Share with one or more projects you edit or own.",
+                  },
+                  {
+                    id: "shared_all" as DocumentAccessScope,
+                    title: "All projects & personal",
+                    desc: "Available across every project and personal research run.",
+                  },
+                ]
+              ).map((opt) => {
+                const active = editScope === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setEditScope(opt.id)}
+                    className={`w-full cursor-pointer rounded-xl border p-3 text-left transition ${
+                      active
+                        ? "border-brand bg-brand-soft text-brand-ink ring-1 ring-brand"
+                        : "border-line bg-surface-subtle text-ink-secondary hover:border-line-input-hover"
+                    }`}
+                  >
+                    <div className="text-sm font-semibold">{opt.title}</div>
+                    <div className="mt-0.5 text-xs text-ink-muted">{opt.desc}</div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {editScope === "projects" && (
+              <div className="mt-4 rounded-xl border border-line bg-surface-subtle/60 p-3">
+                <p className="mb-2 font-mono text-[0.65rem] font-semibold uppercase tracking-[0.1em] text-ink-muted">
+                  Select projects
+                </p>
+                {editableProjects.length === 0 ? (
+                  <p className="text-xs text-ink-muted">
+                    You do not have owner/editor access to any projects yet.
+                  </p>
+                ) : (
+                  <ul className="space-y-1.5">
+                    {editableProjects.map((proj) => {
+                      const checked = editProjectIds.includes(proj.id);
+                      return (
+                        <li key={proj.id}>
+                          <label className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs text-ink hover:bg-surface">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleEditProject(proj.id)}
+                              className="size-4 accent-brand"
+                            />
+                            <span className="font-medium">{proj.name}</span>
+                            <span className="ml-auto font-mono text-[0.65rem] text-ink-muted">
+                              {proj.role}
+                            </span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={savingAccess}
+                onClick={() => setEditingDoc(null)}
+                className="bm-btn-secondary cursor-pointer rounded-xl px-4 py-2 text-xs font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={savingAccess}
+                onClick={handleSaveAccess}
+                className="bm-btn-primary cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-60"
+              >
+                {savingAccess ? "Saving…" : "Save access"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

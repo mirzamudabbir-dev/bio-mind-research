@@ -61,6 +61,12 @@ class UploadUrlRequest(BaseModel):
 class PaperImportRequest(BaseModel):
     identifier: str = Field(min_length=3, max_length=128)
     project_id: int | None = None
+    access_scope: str | None = None
+
+
+class DocumentAccessUpdateRequest(BaseModel):
+    access_scope: str = Field(description="One of: personal, projects, shared_all")
+    project_ids: list[int] = Field(default_factory=list)
 
 
 class StandaloneSequenceRequest(BaseModel):
@@ -576,6 +582,29 @@ def create_app(
             raise HTTPException(status_code=403, detail=str(error)) from error
         return {"documents": docs}
 
+    @app.patch("/api/v1/literature/documents/{document_id}/access")
+    def update_document_access(
+        document_id: int,
+        body: DocumentAccessUpdateRequest,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if user is None or workspace_store is None:
+            raise HTTPException(status_code=503, detail="Workspace store is not configured.")
+        try:
+            return workspace_store.update_document_access(
+                document_id=document_id,
+                user_id=user.user_id,
+                access_scope=body.access_scope,
+                project_ids=body.project_ids,
+            )
+        except PermissionError as error:
+            raise HTTPException(status_code=403, detail=str(error)) from error
+        except LookupError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
     @app.delete("/api/v1/literature/documents/{document_id}")
     def delete_document(
         document_id: int,
@@ -605,6 +634,7 @@ def create_app(
     async def upload_document(
         file: UploadFile = File(...),
         project_id: str | None = Form(default=None),
+        access_scope: str | None = Form(default=None),
         authorization: str | None = Header(default=None),
     ) -> dict[str, Any]:
         user = _require_user(authorization)
@@ -650,6 +680,14 @@ def create_app(
                 detail="File is too large (maximum 20 MB per document).",
             )
 
+        resolved_scope = (access_scope or "").strip().lower() or (
+            "projects" if parsed_project_id is not None else "personal"
+        )
+        if resolved_scope not in {"personal", "projects", "shared_all"}:
+            raise HTTPException(status_code=422, detail="Invalid access_scope.")
+        if resolved_scope != "projects":
+            parsed_project_id = None
+
         prefix = (
             f"projects/{parsed_project_id}"
             if parsed_project_id is not None
@@ -671,15 +709,18 @@ def create_app(
             user_id=user.user_id if user else None,
             project_id=parsed_project_id,
         )
-        job_id = job_store.create_ingest_job(
-            uploaded_file_id=uploaded_file_id,
-            object_key=stored.object_key,
-            filename=stored.original_filename,
-            content_type=stored.content_type,
-            checksum_sha256=stored.checksum_sha256,
-            user_id=user.user_id if user else None,
-            project_id=parsed_project_id,
-        )
+        ingest_kwargs: dict[str, Any] = {
+            "uploaded_file_id": uploaded_file_id,
+            "object_key": stored.object_key,
+            "filename": stored.original_filename,
+            "content_type": stored.content_type,
+            "checksum_sha256": stored.checksum_sha256,
+            "user_id": user.user_id if user else None,
+            "project_id": parsed_project_id,
+        }
+        if resolved_scope == "shared_all":
+            ingest_kwargs["access_scope"] = resolved_scope
+        job_id = job_store.create_ingest_job(**ingest_kwargs)
 
         published = _publish_job_or_fail(
             {
@@ -777,15 +818,24 @@ def create_app(
             project_id=body.project_id,
             metadata=paper.metadata,
         )
-        job_id = job_store.create_ingest_job(
-            uploaded_file_id=uploaded_file_id,
-            object_key=stored.object_key,
-            filename=stored.original_filename,
-            content_type=stored.content_type,
-            checksum_sha256=stored.checksum_sha256,
-            user_id=user.user_id if user else None,
-            project_id=body.project_id,
+        import_scope = (body.access_scope or "").strip().lower() or (
+            "projects" if body.project_id is not None else "personal"
         )
+        if import_scope not in {"personal", "projects", "shared_all"}:
+            raise HTTPException(status_code=422, detail="Invalid access_scope.")
+        import_pid = body.project_id if import_scope == "projects" else None
+        import_kwargs: dict[str, Any] = {
+            "uploaded_file_id": uploaded_file_id,
+            "object_key": stored.object_key,
+            "filename": stored.original_filename,
+            "content_type": stored.content_type,
+            "checksum_sha256": stored.checksum_sha256,
+            "user_id": user.user_id if user else None,
+            "project_id": import_pid,
+        }
+        if import_scope == "shared_all":
+            import_kwargs["access_scope"] = import_scope
+        job_id = job_store.create_ingest_job(**import_kwargs)
         published = _publish_job_or_fail(
             {
                 "job_id": job_id,

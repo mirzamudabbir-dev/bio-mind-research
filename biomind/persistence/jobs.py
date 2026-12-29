@@ -212,10 +212,12 @@ class PostgresJobStore:
         checksum_sha256: str,
         user_id: str | None = None,
         project_id: int | None = None,
+        access_scope: str | None = None,
         max_attempts: int = 3,
     ) -> str:
         """Create a literature_ingest job row for an uploaded PDF/XML/TXT/MD file."""
         j_id = f"ING-{uuid.uuid4().hex[:16].upper()}"
+        resolved_scope = access_scope or ("projects" if project_id is not None else "personal")
         payload_ref = {
             "job_id": j_id,
             "job_type": "literature_ingest",
@@ -226,6 +228,7 @@ class PostgresJobStore:
             "checksum_sha256": checksum_sha256,
             "user_id": user_id,
             "project_id": project_id,
+            "access_scope": resolved_scope,
         }
         with self._conn.cursor() as cur:
             cur.execute(

@@ -377,63 +377,227 @@ class PostgresWorkspaceStore:
             return [int(r[0]) for r in cur.fetchall()]
 
     # ------------------------------------------------------------------
-    # Knowledge base documents (shared samples + personal + project-scoped)
+    # Knowledge base documents (shared samples + shared_all + personal + multi-project)
     # ------------------------------------------------------------------
+    def _load_document_shares(self, doc_ids: list[int]) -> dict[int, list[dict[str, Any]]]:
+        if not doc_ids:
+            return {}
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                select dps.document_id, dps.project_id, p.name
+                from public.document_project_shares dps
+                join public.projects p on p.id = dps.project_id
+                where dps.document_id = any(%s)
+                order by p.name asc, dps.project_id asc;
+                """,
+                (doc_ids,),
+            )
+            rows = cur.fetchall()
+        shares: dict[int, list[dict[str, Any]]] = {}
+        for r in rows:
+            shares.setdefault(int(r[0]), []).append({"id": int(r[1]), "name": str(r[2])})
+        return shares
+
     def list_accessible_documents(
         self, *, user_id: str, project_id: int | None = None
     ) -> list[dict[str, Any]]:
+        active_roles: dict[int, str] = {}
         with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                select project_id, role from public.project_members
+                where user_id = %s and status = 'active';
+                """,
+                (user_id,),
+            )
+            for pid, role in cur.fetchall():
+                active_roles[int(pid)] = str(role)
+
             if project_id is not None:
-                role = self.get_user_project_role(project_id=project_id, user_id=user_id)
-                if role is None:
+                if project_id not in active_roles:
                     raise PermissionError("You do not have access to this project.")
                 cur.execute(
                     """
                     select d.id, d.source_key, d.source_type, d.title, d.ingestion_status,
                            d.chunk_count, d.project_id, p.name, d.is_shared_sample,
-                           d.error_message, d.created_at
+                           d.error_message, d.created_at, d.user_id, d.access_scope
                     from public.documents d
                     left join public.projects p on p.id = d.project_id
-                    where d.project_id = %s or d.is_shared_sample = true
+                    where d.is_shared_sample = true
+                       or d.access_scope = 'shared_all'
+                       or d.project_id = %s
+                       or exists (
+                           select 1 from public.document_project_shares dps
+                           where dps.document_id = d.id and dps.project_id = %s
+                       )
                     order by d.is_shared_sample asc, d.created_at desc;
                     """,
-                    (project_id,),
+                    (project_id, project_id),
                 )
             else:
                 cur.execute(
                     """
                     select d.id, d.source_key, d.source_type, d.title, d.ingestion_status,
                            d.chunk_count, d.project_id, p.name, d.is_shared_sample,
-                           d.error_message, d.created_at
+                           d.error_message, d.created_at, d.user_id, d.access_scope
                     from public.documents d
                     left join public.projects p on p.id = d.project_id
                     where d.is_shared_sample = true
-                       or (d.user_id = %s and d.project_id is null)
+                       or d.access_scope = 'shared_all'
+                       or d.user_id = %s
                        or d.project_id in (
                            select pm.project_id from public.project_members pm
                            where pm.user_id = %s and pm.status = 'active'
                        )
+                       or exists (
+                           select 1 from public.document_project_shares dps
+                           join public.project_members pm on pm.project_id = dps.project_id
+                           where dps.document_id = d.id
+                             and pm.user_id = %s
+                             and pm.status = 'active'
+                       )
                     order by d.is_shared_sample asc, d.created_at desc;
                     """,
-                    (user_id, user_id),
+                    (user_id, user_id, user_id),
                 )
             rows = cur.fetchall()
-        return [
-            {
-                "id": int(r[0]),
-                "source_key": r[1],
-                "source_type": r[2],
-                "title": r[3],
-                "ingestion_status": r[4],
-                "chunk_count": int(r[5]),
-                "project_id": int(r[6]) if r[6] is not None else None,
-                "project_name": r[7],
-                "is_shared_sample": bool(r[8]),
-                "error_message": r[9],
-                "created_at": str(r[10]),
-            }
-            for r in rows
-        ]
+
+        doc_ids = [int(r[0]) for r in rows]
+        shares_map = self._load_document_shares(doc_ids)
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            doc_id = int(r[0])
+            primary_pid = int(r[6]) if r[6] is not None else None
+            is_shared_sample = bool(r[8])
+            owner_id = str(r[11]) if r[11] is not None else None
+            scope = str(r[12]) if len(r) > 12 and r[12] else (
+                "shared_all" if is_shared_sample else "projects" if primary_pid is not None else "personal"
+            )
+            shared_projects = list(shares_map.get(doc_id, []))
+            if primary_pid is not None and not any(sp["id"] == primary_pid for sp in shared_projects):
+                shared_projects.insert(0, {"id": primary_pid, "name": str(r[7] or f"Project #{primary_pid}")})
+            shared_ids = [sp["id"] for sp in shared_projects]
+            can_manage = (not is_shared_sample) and (
+                owner_id == user_id
+                or (primary_pid is not None and active_roles.get(primary_pid) in {"owner", "editor"})
+                or any(active_roles.get(pid) == "owner" for pid in shared_ids)
+            )
+            out.append(
+                {
+                    "id": doc_id,
+                    "source_key": r[1],
+                    "source_type": r[2],
+                    "title": r[3],
+                    "ingestion_status": r[4],
+                    "chunk_count": int(r[5]),
+                    "project_id": primary_pid,
+                    "project_name": r[7],
+                    "is_shared_sample": is_shared_sample,
+                    "access_scope": scope,
+                    "shared_project_ids": shared_ids,
+                    "shared_projects": shared_projects,
+                    "owner_id": owner_id,
+                    "can_manage_access": can_manage,
+                    "error_message": r[9],
+                    "created_at": str(r[10]),
+                }
+            )
+        return out
+
+    def update_document_access(
+        self,
+        *,
+        document_id: int,
+        user_id: str,
+        access_scope: str,
+        project_ids: list[int] | None = None,
+    ) -> dict[str, Any]:
+        """Update document visibility between personal, selected projects, and shared_all."""
+        clean_scope = access_scope.strip().lower()
+        if clean_scope not in {"personal", "projects", "shared_all"}:
+            raise ValueError("access_scope must be 'personal', 'projects', or 'shared_all'.")
+
+        unique_pids: list[int] = []
+        for pid in project_ids or []:
+            iv = int(pid)
+            if iv not in unique_pids:
+                unique_pids.append(iv)
+
+        if clean_scope == "projects" and not unique_pids:
+            raise ValueError("Select at least one project when sharing with specific projects.")
+        if clean_scope != "projects":
+            unique_pids = []
+
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                select id, source_key, user_id, project_id, is_shared_sample, access_scope
+                from public.documents
+                where id = %s;
+                """,
+                (document_id,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                raise LookupError("Document not found.")
+
+            doc_id = int(row[0])
+            source_key = str(row[1])
+            doc_owner = str(row[2]) if row[2] is not None else None
+            current_pid = int(row[3]) if row[3] is not None else None
+            is_shared_sample = bool(row[4])
+
+            if is_shared_sample:
+                raise PermissionError("Starter sample papers are always shared and cannot be modified.")
+
+        # Caller must own the document OR be owner/editor on its primary project.
+        authorized = doc_owner == user_id
+        if not authorized and current_pid is not None:
+            role = self.get_user_project_role(project_id=current_pid, user_id=user_id)
+            authorized = role in {"owner", "editor"}
+        if not authorized:
+            raise PermissionError("Only the document owner or a project owner/editor can change access.")
+
+        # Caller must have owner/editor role on every target project.
+        for pid in unique_pids:
+            target_role = self.get_user_project_role(project_id=pid, user_id=user_id)
+            if target_role not in {"owner", "editor"}:
+                raise PermissionError(f"You need owner or editor access to share with project #{pid}.")
+
+        new_primary_pid = unique_pids[0] if unique_pids else None
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                update public.documents
+                set access_scope = %s,
+                    project_id = %s,
+                    updated_at = now()
+                where id = %s;
+                """,
+                (clean_scope, new_primary_pid, doc_id),
+            )
+            cur.execute(
+                "delete from public.document_project_shares where document_id = %s;",
+                (doc_id,),
+            )
+            for pid in unique_pids:
+                cur.execute(
+                    """
+                    insert into public.document_project_shares (document_id, project_id, shared_by)
+                    values (%s, %s, %s)
+                    on conflict (document_id, project_id) do nothing;
+                    """,
+                    (doc_id, pid, user_id),
+                )
+        self._conn.commit()
+        return {
+            "document_id": doc_id,
+            "source_key": source_key,
+            "access_scope": clean_scope,
+            "project_id": new_primary_pid,
+            "shared_project_ids": unique_pids,
+        }
 
     def delete_document(self, *, document_id: int, user_id: str) -> dict[str, Any]:
         """Delete a personal or project document (never shared starter PDFs)."""

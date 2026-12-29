@@ -95,14 +95,19 @@ def process_queue_message(
             data = r2_storage.download_bytes(object_key)
             parsed = parse_document_bytes(data, filename=filename, source_key=filename)
             chunks = chunk_document(parsed)
+            ingest_kwargs: dict[str, Any] = {
+                "uploaded_file_id": ref.get("uploaded_file_id"),
+                "user_id": claimed.user_id,
+                "project_id": claimed.project_id,
+                "is_shared_sample": False,
+            }
+            if ref.get("access_scope") == "shared_all":
+                ingest_kwargs["access_scope"] = "shared_all"
             ingest_result = rag_store.ingest_document(
                 parsed,
                 chunks,
                 embedder,
-                uploaded_file_id=ref.get("uploaded_file_id"),
-                user_id=claimed.user_id,
-                project_id=claimed.project_id,
-                is_shared_sample=False,
+                **ingest_kwargs,
             )
             msg = (
                 f"Document '{filename}' already indexed ({ingest_result.chunk_count} chunks)."
