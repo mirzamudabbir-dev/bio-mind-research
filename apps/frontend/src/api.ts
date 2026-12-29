@@ -209,6 +209,29 @@ export interface ProjectMember {
   status: "active" | "invited";
   user_id: string | null;
   display_name: string | null;
+  expires_at?: string | null;
+}
+
+export interface InviteMemberResponse extends ProjectMember {
+  email_sent: boolean;
+  email_error?: string | null;
+  invite_url?: string | null;
+  already_active?: boolean;
+}
+
+export interface InvitePreview {
+  project_name: string;
+  invited_email: string;
+  role: "editor" | "viewer";
+  expires_at: string | null;
+  expired: boolean;
+}
+
+export interface AcceptInviteResponse {
+  project_id: number;
+  project_name: string;
+  role: "editor" | "viewer";
+  status: "active";
 }
 
 export interface SavedSessionItem {
@@ -807,11 +830,41 @@ export async function inviteProjectMember(
   projectId: number,
   email: string,
   role: "editor" | "viewer",
-): Promise<ProjectMember> {
+): Promise<InviteMemberResponse> {
   const resp = await fetch(`${API_BASE}/api/v1/projects/${projectId}/members`, {
     method: "POST",
     headers: await authHeaders({ "content-type": "application/json" }),
     body: JSON.stringify({ email, role }),
+  });
+  if (!resp.ok) throw new Error(await parseError(resp));
+  return resp.json();
+}
+
+export async function resendProjectInvite(
+  projectId: number,
+  memberId: number,
+): Promise<InviteMemberResponse> {
+  const resp = await fetch(
+    `${API_BASE}/api/v1/projects/${projectId}/members/${memberId}/resend`,
+    {
+      method: "POST",
+      headers: await authHeaders(),
+    },
+  );
+  if (!resp.ok) throw new Error(await parseError(resp));
+  return resp.json();
+}
+
+export async function fetchInvitePreview(token: string): Promise<InvitePreview> {
+  const resp = await fetch(`${API_BASE}/api/v1/invites/${encodeURIComponent(token)}`);
+  if (!resp.ok) throw new Error(await parseError(resp));
+  return resp.json();
+}
+
+export async function acceptInvite(token: string): Promise<AcceptInviteResponse> {
+  const resp = await fetch(`${API_BASE}/api/v1/invites/${encodeURIComponent(token)}/accept`, {
+    method: "POST",
+    headers: await authHeaders(),
   });
   if (!resp.ok) throw new Error(await parseError(resp));
   return resp.json();

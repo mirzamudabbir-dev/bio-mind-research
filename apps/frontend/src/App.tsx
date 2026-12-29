@@ -44,6 +44,24 @@ const ReportView = lazy(() =>
   import("./components/ReportView").then((m) => ({ default: m.ReportView })),
 );
 
+const InviteAcceptView = lazy(() =>
+  import("./components/InviteAcceptView").then((m) => ({ default: m.InviteAcceptView })),
+);
+
+const PENDING_INVITE_KEY = "biomind_pending_invite_token";
+
+function readInviteTokenFromUrl(): string | null {
+  const hashRaw = window.location.hash.replace(/^#\/?/, "");
+  if (hashRaw.startsWith("invite/")) {
+    const token = decodeURIComponent(hashRaw.slice(7).split(/[?#]/)[0]).trim();
+    if (token) return token;
+  }
+  const params = new URLSearchParams(window.location.search);
+  const qToken = params.get("invite")?.trim();
+  if (qToken) return qToken;
+  return null;
+}
+
 function parseHashRoute(): { page: NavPage; reportId: string | null } {
   const raw = window.location.hash.replace(/^#\/?/, "");
   if (raw.startsWith("report/")) {
@@ -59,8 +77,44 @@ function parseHashRoute(): { page: NavPage; reportId: string | null } {
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
-  // Load full-screen DNA intro on every tab load/refresh
-  const [showIntro, setShowIntro] = useState<boolean>(true);
+  const [inviteToken, setInviteToken] = useState<string | null>(() => {
+    const fromUrl = readInviteTokenFromUrl();
+    if (fromUrl) {
+      try {
+        sessionStorage.setItem(PENDING_INVITE_KEY, fromUrl);
+      } catch {
+        // Ignore storage failures
+      }
+      return fromUrl;
+    }
+    try {
+      return sessionStorage.getItem(PENDING_INVITE_KEY);
+    } catch {
+      return null;
+    }
+  });
+  // Skip intro splash when landing directly on an invite link so sign-up/accept is immediate.
+  const [showIntro, setShowIntro] = useState<boolean>(() => !readInviteTokenFromUrl());
+
+  useEffect(() => {
+    const syncInvite = () => {
+      const fromUrl = readInviteTokenFromUrl();
+      if (fromUrl) {
+        try {
+          sessionStorage.setItem(PENDING_INVITE_KEY, fromUrl);
+        } catch {
+          // Ignore storage failures
+        }
+        setInviteToken(fromUrl);
+      }
+    };
+    window.addEventListener("hashchange", syncInvite);
+    window.addEventListener("popstate", syncInvite);
+    return () => {
+      window.removeEventListener("hashchange", syncInvite);
+      window.removeEventListener("popstate", syncInvite);
+    };
+  }, []);
 
   useEffect(() => {
     if (!supabase) return;
@@ -74,6 +128,17 @@ export function App() {
     return () => listener.subscription.unsubscribe();
   }, []);
 
+  const exitInvite = (joined = false) => {
+    try {
+      sessionStorage.removeItem(PENDING_INVITE_KEY);
+    } catch {
+      // Ignore storage failures
+    }
+    setInviteToken(null);
+    const targetHash = joined ? "#/projects" : "#/overview";
+    window.history.replaceState(null, "", `${window.location.pathname}${targetHash}`);
+  };
+
   const finishIntro = () => setShowIntro(false);
   const replayIntro = () => setShowIntro(true);
 
@@ -82,6 +147,20 @@ export function App() {
       <div className="bm-grid-bg flex min-h-dvh items-center justify-center bg-canvas font-mono text-xs uppercase tracking-[0.14em] text-ink-muted">
         Initializing BioMind…
       </div>
+    );
+  }
+
+  if (inviteToken) {
+    return (
+      <Suspense
+        fallback={
+          <div className="bm-grid-bg flex min-h-dvh items-center justify-center bg-canvas font-mono text-xs uppercase tracking-[0.14em] text-ink-muted">
+            Loading invitation…
+          </div>
+        }
+      >
+        <InviteAcceptView token={inviteToken} session={session} onExit={exitInvite} />
+      </Suspense>
     );
   }
 

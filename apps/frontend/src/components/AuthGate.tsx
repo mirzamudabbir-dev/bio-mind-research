@@ -2,15 +2,34 @@ import { useState } from "react";
 import { supabase } from "../supabase";
 import { ThemeToggle } from "./ThemeToggle";
 
-export function AuthGate() {
-  const [showAuth, setShowAuth] = useState(false);
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
-  const [email, setEmail] = useState("");
+interface AuthGateProps {
+  lockedEmail?: string;
+  initialMode?: "signin" | "signup";
+  initialShowAuth?: boolean;
+  inviteContext?: {
+    projectName: string;
+    role: "editor" | "viewer";
+  } | null;
+  onBackFromInvite?: () => void;
+}
+
+export function AuthGate({
+  lockedEmail,
+  initialMode = "signin",
+  initialShowAuth = false,
+  inviteContext = null,
+  onBackFromInvite,
+}: AuthGateProps = {}) {
+  const [showAuth, setShowAuth] = useState(initialShowAuth || Boolean(inviteContext));
+  const [mode, setMode] = useState<"signin" | "signup">(initialMode);
+  const [email, setEmail] = useState(lockedEmail ?? "");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const effectiveEmail = (lockedEmail ?? email).trim();
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -20,7 +39,7 @@ export function AuthGate() {
       setError("Supabase login is not configured yet.");
       return;
     }
-    if (!email.trim() || !password) {
+    if (!effectiveEmail || !password) {
       setError("Please enter both your email and password.");
       return;
     }
@@ -29,21 +48,26 @@ export function AuthGate() {
     try {
       if (mode === "signin") {
         const { error: err } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
+          email: effectiveEmail,
           password,
         });
         if (err) throw err;
       } else {
         const { data, error: err } = await supabase.auth.signUp({
-          email: email.trim(),
+          email: effectiveEmail,
           password,
           options: {
-            data: { display_name: displayName.trim() || email.trim().split("@")[0] },
+            emailRedirectTo: window.location.href,
+            data: { display_name: displayName.trim() || effectiveEmail.split("@")[0] },
           },
         });
         if (err) throw err;
         if (!data.session) {
-          setNotice("Account created! Please check your email to confirm, then sign in.");
+          setNotice(
+            inviteContext
+              ? "Account created! Check your email to confirm your address, then return to this invite link to join the project."
+              : "Account created! Please check your email to confirm, then sign in.",
+          );
           setMode("signin");
         }
       }
@@ -76,6 +100,10 @@ export function AuthGate() {
           <button
             type="button"
             onClick={() => {
+              if (inviteContext && onBackFromInvite) {
+                onBackFromInvite();
+                return;
+              }
               setShowAuth(false);
               setError(null);
             }}
@@ -142,13 +170,19 @@ export function AuthGate() {
           <div className="bm-liquid-popover overflow-hidden rounded-3xl">
             <div className="p-7 sm:p-8">
               <p className="font-mono text-[0.66rem] font-semibold uppercase tracking-[0.16em] text-ink-muted">
-                Workspace Access
+                {inviteContext ? "Project Invitation" : "Workspace Access"}
               </p>
               <h1 className="bm-display mt-1.5 text-2xl font-bold tracking-tight text-ink">
-                {mode === "signin" ? "Welcome back" : "Create research account"}
+                {inviteContext
+                  ? `Join "${inviteContext.projectName}"`
+                  : mode === "signin"
+                    ? "Welcome back"
+                    : "Create research account"}
               </h1>
               <p className="mt-1.5 text-sm text-ink-muted">
-                Evidence-backed sequence and variant analysis for research teams and independent labs.
+                {inviteContext
+                  ? `You're invited as an ${inviteContext.role}. Sign in with this email if you already have an account, or create one below to join.`
+                  : "Evidence-backed sequence and variant analysis for research teams and independent labs."}
               </p>
 
               <div className="mt-6 grid grid-cols-2 rounded-xl border border-line bg-surface-muted/70 p-1">
@@ -223,7 +257,7 @@ export function AuthGate() {
 
                 <div className="space-y-1.5">
                   <label htmlFor="auth-email" className="block text-sm font-medium text-ink">
-                    Email
+                    {lockedEmail ? "Invited email (locked)" : "Email"}
                   </label>
                   <input
                     id="auth-email"
@@ -232,10 +266,13 @@ export function AuthGate() {
                     autoCapitalize="none"
                     spellCheck={false}
                     required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    readOnly={Boolean(lockedEmail)}
+                    value={lockedEmail ?? email}
+                    onChange={(e) => {
+                      if (!lockedEmail) setEmail(e.target.value);
+                    }}
                     placeholder="researcher@institution.edu"
-                    className="bm-input"
+                    className={`bm-input ${lockedEmail ? "cursor-not-allowed opacity-80" : ""}`}
                   />
                 </div>
 
@@ -260,7 +297,15 @@ export function AuthGate() {
                   disabled={busy}
                   className="bm-btn-primary mt-2 min-h-11 w-full cursor-pointer rounded-xl py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {busy ? "Please wait…" : mode === "signin" ? "Sign in to BioMind" : "Create account"}
+                  {busy
+                    ? "Please wait…"
+                    : inviteContext
+                      ? mode === "signin"
+                        ? "Sign in & continue to invite"
+                        : "Create account & join"
+                      : mode === "signin"
+                        ? "Sign in to BioMind"
+                        : "Create account"}
                 </button>
               </form>
             </div>

@@ -6,6 +6,8 @@ import {
   fetchProjectDetail,
   inviteProjectMember,
   removeProjectMember,
+  resendProjectInvite,
+  type InviteMemberResponse,
   type ProjectDetail,
   type ProjectSummary,
   type SavedSessionItem,
@@ -34,8 +36,40 @@ export function ProjectsPanel({
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"editor" | "viewer">("editor");
   const [inviteNotice, setInviteNotice] = useState<string | null>(null);
+  const [inviteWarning, setInviteWarning] = useState<string | null>(null);
+  const [fallbackInviteUrl, setFallbackInviteUrl] = useState<string | null>(null);
+  const [copiedFallback, setCopiedFallback] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [resendingId, setResendingId] = useState<number | null>(null);
   const [confirmRemoveId, setConfirmRemoveId] = useState<number | null>(null);
   const [removingId, setRemovingId] = useState<number | null>(null);
+
+  const applyInviteResult = (res: InviteMemberResponse, isResend = false) => {
+    setCopiedFallback(false);
+    if (res.already_active) {
+      setInviteNotice(`${res.email} is already active — updated role to ${res.role}.`);
+      setInviteWarning(null);
+      setFallbackInviteUrl(null);
+      return;
+    }
+    if (res.email_sent) {
+      setInviteNotice(
+        isResend
+          ? `Sent a fresh invite link to ${res.email}. Previous links are now invalid.`
+          : `Sent a single-use invite link to ${res.email} as ${res.role}. They can join only by opening that email link.`,
+      );
+      setInviteWarning(null);
+      setFallbackInviteUrl(null);
+      return;
+    }
+    setInviteNotice(null);
+    setInviteWarning(
+      res.email_error
+        ? `Invite created for ${res.email}, but email delivery failed: ${res.email_error}`
+        : `Invite created for ${res.email}, but Gmail email is not configured yet.`,
+    );
+    setFallbackInviteUrl(res.invite_url ?? null);
+  };
 
   const handleRemoveMember = async (memberId: number, email: string) => {
     if (!selected) return;
@@ -79,6 +113,9 @@ export function ProjectsPanel({
   const openProject = async (id: number) => {
     setError(null);
     setInviteNotice(null);
+    setInviteWarning(null);
+    setFallbackInviteUrl(null);
+    setCopiedFallback(false);
     setLoadingDetail(true);
     try {
       setSelected(await fetchProjectDetail(id));
@@ -94,18 +131,48 @@ export function ProjectsPanel({
     if (!selected || !inviteEmail.trim()) return;
     setError(null);
     setInviteNotice(null);
+    setInviteWarning(null);
+    setFallbackInviteUrl(null);
+    setInviting(true);
     try {
       const m = await inviteProjectMember(selected.id, inviteEmail.trim(), inviteRole);
       setInviteEmail("");
-      setInviteNotice(
-        m.status === "active"
-          ? `${m.email} added to the project as ${m.role}.`
-          : `Invite saved for ${m.email}. They will join automatically when they sign up.`,
-      );
+      applyInviteResult(m, false);
       setSelected(await fetchProjectDetail(selected.id));
       await onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not invite teammate.");
+    } finally {
+      setInviting(false);
+    }
+  };
+
+  const handleResendInvite = async (memberId: number) => {
+    if (!selected) return;
+    setError(null);
+    setInviteNotice(null);
+    setInviteWarning(null);
+    setFallbackInviteUrl(null);
+    setResendingId(memberId);
+    try {
+      const m = await resendProjectInvite(selected.id, memberId);
+      applyInviteResult(m, true);
+      setSelected(await fetchProjectDetail(selected.id));
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not resend invitation.");
+    } finally {
+      setResendingId(null);
+    }
+  };
+
+  const handleCopyFallback = async () => {
+    if (!fallbackInviteUrl) return;
+    try {
+      await navigator.clipboard.writeText(fallbackInviteUrl);
+      setCopiedFallback(true);
+    } catch {
+      setCopiedFallback(false);
     }
   };
 
@@ -271,11 +338,27 @@ export function ProjectsPanel({
                       <div>
                         <span className="font-medium text-ink">{m.display_name || m.email}</span>
                         <span className="ml-2 font-mono text-xs text-ink-muted">{m.email}</span>
+                        {m.status === "invited" && m.expires_at && (
+                          <span className="ml-2 font-mono text-[0.65rem] text-ink-muted">
+                            (expires {new Date(m.expires_at).toLocaleDateString()})
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="rounded-full border border-line bg-surface-subtle px-2.5 py-0.5 font-mono text-[0.66rem] capitalize text-ink-secondary">
                           {m.role} · {m.status}
                         </span>
+                        {(selected.role === "owner" || selected.role === "editor") &&
+                          m.status === "invited" && (
+                            <button
+                              type="button"
+                              disabled={resendingId === m.id}
+                              onClick={() => handleResendInvite(m.id)}
+                              className="cursor-pointer rounded-md border border-line px-2 py-0.5 text-[0.7rem] font-medium text-ink-muted transition hover:border-brand hover:bg-brand-soft hover:text-brand-ink disabled:opacity-60"
+                            >
+                              {resendingId === m.id ? "Sending…" : "Resend"}
+                            </button>
+                          )}
                         {selected.role === "owner" && m.role !== "owner" && (
                           confirmRemoveId === m.id ? (
                             <div className="flex items-center gap-1.5">
@@ -332,9 +415,10 @@ export function ProjectsPanel({
                     />
                     <button
                       type="submit"
-                      className="bm-btn-primary cursor-pointer rounded-xl px-4 py-2 text-sm font-semibold"
+                      disabled={inviting}
+                      className="bm-btn-primary cursor-pointer rounded-xl px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      Invite
+                      {inviting ? "Sending…" : "Send invite"}
                     </button>
                   </form>
                 )}
@@ -342,6 +426,32 @@ export function ProjectsPanel({
                   <p role="status" className="mt-2.5 text-xs font-medium text-verified">
                     ✓ {inviteNotice}
                   </p>
+                )}
+                {inviteWarning && (
+                  <div
+                    role="status"
+                    className="mt-3 space-y-2 rounded-xl border border-line bg-surface-subtle p-3 text-xs text-ink-secondary"
+                  >
+                    <p>{inviteWarning}</p>
+                    {fallbackInviteUrl && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          readOnly
+                          value={fallbackInviteUrl}
+                          aria-label="Fallback single-use invite link"
+                          className="bm-input min-w-0 flex-1 font-mono text-[0.7rem]"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleCopyFallback}
+                          className="bm-btn-secondary cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium"
+                        >
+                          {copiedFallback ? "Copied" : "Copy link"}
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
 

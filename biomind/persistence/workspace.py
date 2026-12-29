@@ -2,8 +2,26 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+import re
+import secrets
+from datetime import datetime, timedelta, timezone
 from typing import Any
+
+INVITE_TTL_DAYS = 7
+_EMAIL_RE = re.compile(r"^[^@\s\r\n]+@[^@\s\r\n]+\.[^@\s\r\n]+$")
+
+
+def generate_invite_token() -> str:
+    """Return a 256-bit URL-safe single-use invite token."""
+    return secrets.token_urlsafe(32)
+
+
+def hash_invite_token(raw_token: str) -> str:
+    """Hash a raw invite token with SHA-256 before storing or looking up in Postgres."""
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
 class PostgresWorkspaceStore:
@@ -33,15 +51,6 @@ class PostgresWorkspaceStore:
                 (user_id, clean_email, fallback_name),
             )
             row = cur.fetchone()
-            # Link any pending team invites sent to this email before sign-up.
-            cur.execute(
-                """
-                update public.project_members
-                set user_id = %s, status = 'active'
-                where lower(invited_email) = %s and user_id is null;
-                """,
-                (user_id, clean_email),
-            )
         self._conn.commit()
         return {
             "id": str(row[0]),
@@ -178,7 +187,8 @@ class PostgresWorkspaceStore:
                 return None
             cur.execute(
                 """
-                select pm.id, pm.invited_email, pm.role, pm.status, pm.user_id, pr.display_name
+                select pm.id, pm.invited_email, pm.role, pm.status, pm.user_id,
+                       pr.display_name, pm.invite_expires_at
                 from public.project_members pm
                 left join public.profiles pr on pr.id = pm.user_id
                 where pm.project_id = %s
@@ -194,6 +204,7 @@ class PostgresWorkspaceStore:
                     "status": m[3],
                     "user_id": str(m[4]) if m[4] else None,
                     "display_name": m[5],
+                    "expires_at": m[6].isoformat() if hasattr(m[6], "isoformat") else (str(m[6]) if m[6] else None),
                 }
                 for m in cur.fetchall()
             ]
@@ -212,6 +223,12 @@ class PostgresWorkspaceStore:
     def invite_member(
         self, *, project_id: int, inviter_user_id: str, email: str, role: str = "editor"
     ) -> dict[str, Any]:
+        """Create or refresh a pending invite with a single-use hashed token.
+
+        Never auto-activates membership solely by matching an email address:
+        the invitee must open the emailed invite link and accept with a verified account.
+        If the user is already an active non-owner member, updates their role in place.
+        """
         if role not in {"editor", "viewer"}:
             raise ValueError("Invited role must be 'editor' or 'viewer'.")
         inviter_role = self.get_user_project_role(project_id=project_id, user_id=inviter_user_id)
@@ -219,38 +236,269 @@ class PostgresWorkspaceStore:
             raise PermissionError("Only project owners or editors can invite teammates.")
 
         clean_email = email.strip().lower()
-        if not clean_email or "@" not in clean_email:
+        if not clean_email or not _EMAIL_RE.match(clean_email):
             raise ValueError("Please enter a valid teammate email address.")
 
         with self._conn.cursor() as cur:
-            cur.execute("select id from public.profiles where lower(email) = %s;", (clean_email,))
-            found = cur.fetchone()
-            target_uid = str(found[0]) if found else None
-            member_status = "active" if target_uid else "invited"
+            cur.execute("select name from public.projects where id = %s;", (project_id,))
+            prow = cur.fetchone()
+            if prow is None:
+                raise LookupError("Project not found.")
+            project_name = str(prow[0])
 
             cur.execute(
                 """
-                insert into public.project_members (project_id, user_id, invited_email, role, status)
-                values (%s, %s, %s, %s, %s)
-                on conflict (project_id, invited_email) do update
-                set role = excluded.role,
-                    user_id = coalesce(public.project_members.user_id, excluded.user_id),
-                    status = case
-                        when coalesce(public.project_members.user_id, excluded.user_id) is not null then 'active'
-                        else 'invited'
-                    end
-                returning id, invited_email, role, status, user_id;
+                select id, role, status, user_id
+                from public.project_members
+                where project_id = %s and lower(invited_email) = %s
+                limit 1;
                 """,
-                (project_id, target_uid, clean_email, role, member_status),
+                (project_id, clean_email),
             )
+            existing = cur.fetchone()
+            if existing is not None and existing[2] == "active":
+                if existing[1] == "owner":
+                    raise ValueError("The project owner's role cannot be changed via invite.")
+                cur.execute(
+                    """
+                    update public.project_members
+                    set role = %s
+                    where id = %s and project_id = %s
+                    returning id, invited_email, role, status, user_id;
+                    """,
+                    (role, int(existing[0]), project_id),
+                )
+                row = cur.fetchone()
+                self._conn.commit()
+                return {
+                    "id": int(row[0]),
+                    "email": row[1],
+                    "role": row[2],
+                    "status": row[3],
+                    "user_id": str(row[4]) if row[4] else None,
+                    "project_name": project_name,
+                    "expires_at": None,
+                    "already_active": True,
+                    "_raw_token": None,
+                }
+
+            raw_token = generate_invite_token()
+            token_hash = hash_invite_token(raw_token)
+            expires_at = datetime.now(timezone.utc) + timedelta(days=INVITE_TTL_DAYS)
+
+            if existing is not None:
+                cur.execute(
+                    """
+                    update public.project_members
+                    set role = %s,
+                        status = 'invited',
+                        user_id = null,
+                        invite_token_hash = %s,
+                        invite_expires_at = %s,
+                        invited_by = %s,
+                        accepted_at = null
+                    where id = %s and project_id = %s
+                    returning id, invited_email, role, status, user_id, invite_expires_at;
+                    """,
+                    (role, token_hash, expires_at, inviter_user_id, int(existing[0]), project_id),
+                )
+            else:
+                cur.execute(
+                    """
+                    insert into public.project_members (
+                        project_id, user_id, invited_email, role, status,
+                        invite_token_hash, invite_expires_at, invited_by, accepted_at
+                    )
+                    values (%s, null, %s, %s, 'invited', %s, %s, %s, null)
+                    returning id, invited_email, role, status, user_id, invite_expires_at;
+                    """,
+                    (project_id, clean_email, role, token_hash, expires_at, inviter_user_id),
+                )
             row = cur.fetchone()
         self._conn.commit()
+        exp_val = row[5]
         return {
             "id": int(row[0]),
             "email": row[1],
             "role": row[2],
             "status": row[3],
             "user_id": str(row[4]) if row[4] else None,
+            "project_name": project_name,
+            "expires_at": exp_val.isoformat() if hasattr(exp_val, "isoformat") else str(exp_val),
+            "already_active": False,
+            "_raw_token": raw_token,
+        }
+
+    def resend_invite(
+        self, *, project_id: int, inviter_user_id: str, member_id: int
+    ) -> dict[str, Any]:
+        """Rotate the single-use invite token and extend expiry for a pending member."""
+        inviter_role = self.get_user_project_role(project_id=project_id, user_id=inviter_user_id)
+        if inviter_role not in {"owner", "editor"}:
+            raise PermissionError("Only project owners or editors can resend invitations.")
+
+        raw_token = generate_invite_token()
+        token_hash = hash_invite_token(raw_token)
+        expires_at = datetime.now(timezone.utc) + timedelta(days=INVITE_TTL_DAYS)
+
+        with self._conn.cursor() as cur:
+            cur.execute("select name from public.projects where id = %s;", (project_id,))
+            prow = cur.fetchone()
+            if prow is None:
+                raise LookupError("Project not found.")
+            project_name = str(prow[0])
+
+            cur.execute(
+                """
+                select id, invited_email, role, status
+                from public.project_members
+                where id = %s and project_id = %s;
+                """,
+                (member_id, project_id),
+            )
+            existing = cur.fetchone()
+            if existing is None:
+                raise LookupError("Project invite not found.")
+            if existing[3] != "invited":
+                raise ValueError("This teammate has already joined the project.")
+
+            cur.execute(
+                """
+                update public.project_members
+                set invite_token_hash = %s,
+                    invite_expires_at = %s,
+                    invited_by = %s
+                where id = %s and project_id = %s
+                returning id, invited_email, role, status, user_id, invite_expires_at;
+                """,
+                (token_hash, expires_at, inviter_user_id, member_id, project_id),
+            )
+            row = cur.fetchone()
+        self._conn.commit()
+        exp_val = row[5]
+        return {
+            "id": int(row[0]),
+            "email": row[1],
+            "role": row[2],
+            "status": row[3],
+            "user_id": str(row[4]) if row[4] else None,
+            "project_name": project_name,
+            "expires_at": exp_val.isoformat() if hasattr(exp_val, "isoformat") else str(exp_val),
+            "already_active": False,
+            "_raw_token": raw_token,
+        }
+
+    def get_invite_preview(self, raw_token: str) -> dict[str, Any] | None:
+        """Return minimal non-sensitive metadata for a pending invite token."""
+        clean_token = raw_token.strip()
+        if not clean_token:
+            return None
+        token_hash = hash_invite_token(clean_token)
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                select p.name, pm.invited_email, pm.role, pm.invite_expires_at
+                from public.project_members pm
+                join public.projects p on p.id = pm.project_id
+                where pm.invite_token_hash = %s
+                  and pm.status = 'invited'
+                limit 1;
+                """,
+                (token_hash,),
+            )
+            row = cur.fetchone()
+        if row is None:
+            return None
+        expires_at = row[3]
+        if isinstance(expires_at, datetime):
+            exp_utc = expires_at if expires_at.tzinfo is not None else expires_at.replace(tzinfo=timezone.utc)
+            expired = exp_utc < datetime.now(timezone.utc)
+            expires_iso = exp_utc.isoformat()
+        else:
+            expired = False
+            expires_iso = str(expires_at) if expires_at is not None else None
+        return {
+            "project_name": str(row[0]),
+            "invited_email": str(row[1]),
+            "role": str(row[2]),
+            "expires_at": expires_iso,
+            "expired": expired,
+        }
+
+    def accept_invite(
+        self,
+        *,
+        raw_token: str,
+        user_id: str,
+        user_email: str,
+        email_verified: bool,
+    ) -> dict[str, Any]:
+        """Consume a single-use invite token and activate membership for the verified email owner."""
+        if not email_verified:
+            raise PermissionError(
+                "Please confirm your email address first before accepting this project invitation."
+            )
+        clean_token = raw_token.strip()
+        if not clean_token:
+            raise LookupError("This invite link is invalid.")
+        token_hash = hash_invite_token(clean_token)
+        clean_user_email = user_email.strip().lower()
+
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                select pm.id, pm.project_id, p.name, pm.invited_email, pm.role,
+                       pm.status, pm.invite_expires_at
+                from public.project_members pm
+                join public.projects p on p.id = pm.project_id
+                where pm.invite_token_hash = %s
+                  and pm.status = 'invited'
+                for update of pm;
+                """,
+                (token_hash,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                raise LookupError(
+                    "This invite link is invalid, was already used, or has been revoked."
+                )
+            member_id = int(row[0])
+            project_id = int(row[1])
+            project_name = str(row[2])
+            invited_email = str(row[3]).strip().lower()
+            role = str(row[4])
+            expires_at = row[6]
+
+            if isinstance(expires_at, datetime):
+                exp_utc = expires_at if expires_at.tzinfo is not None else expires_at.replace(tzinfo=timezone.utc)
+                if exp_utc < datetime.now(timezone.utc):
+                    raise ValueError(
+                        "This invite link has expired. Ask the project owner to send a new invitation."
+                    )
+
+            if not hmac.compare_digest(clean_user_email, invited_email):
+                raise PermissionError(
+                    f"This invitation is locked to {invited_email}. Please sign in with that exact email address."
+                )
+
+            cur.execute(
+                """
+                update public.project_members
+                set user_id = %s,
+                    status = 'active',
+                    invite_token_hash = null,
+                    invite_expires_at = null,
+                    accepted_at = now()
+                where id = %s and project_id = %s and status = 'invited';
+                """,
+                (user_id, member_id, project_id),
+            )
+        self._conn.commit()
+        return {
+            "project_id": project_id,
+            "project_name": project_name,
+            "role": role,
+            "status": "active",
         }
 
     def remove_member(

@@ -23,6 +23,7 @@ class AuthenticatedUser:
     user_id: str
     email: str
     display_name: str | None = None
+    email_verified: bool = True
 
 
 class SupabaseTokenVerifier:
@@ -80,6 +81,12 @@ class SupabaseTokenVerifier:
         email = str(payload.get("email") or "").strip().lower()
         meta = payload.get("user_metadata") or {}
         display_name = str(meta.get("display_name") or "").strip() or None
+        email_verified = bool(payload.get("email_confirmed_at") or payload.get("confirmed_at"))
         if not user_id or not email:
             raise AuthenticationError("Login response did not include user ID and email.")
-        return AuthenticatedUser(user_id=user_id, email=email, display_name=display_name)
+        return AuthenticatedUser(
+            user_id=user_id,
+            email=email,
+            display_name=display_name,
+            email_verified=email_verified,
+        )

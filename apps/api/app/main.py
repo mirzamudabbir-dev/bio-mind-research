@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field, ValidationError
 from biomind.auth import AuthenticatedUser, AuthenticationError, SupabaseTokenVerifier
 from biomind.bioinformatics.errors import ExternalServiceError
 from biomind.bioinformatics.sequence import SequenceValidationError, parse_multi_fasta_sequences
+from biomind.email import GmailInviteMailer, build_invite_url
 from biomind.env import load_dotenv
 from biomind.models.config import get_model_registry
 from biomind.rag.ingestion.europepmc import EuropePmcAdapter
@@ -138,6 +139,7 @@ def create_app(
     reranker: Any = None,
     europepmc_adapter: Any = None,
     search_handler: Callable[..., dict[str, Any]] | None = None,
+    email_mailer: Any = None,
 ) -> FastAPI:
     """Create the BioMind FastAPI app with injectable stores for clean testing."""
     app = FastAPI(
@@ -343,6 +345,57 @@ def create_app(
             raise HTTPException(status_code=404, detail="Project not found or access denied.")
         return detail
 
+    def _dispatch_invite_email(
+        record: dict[str, Any],
+        *,
+        inviter: AuthenticatedUser,
+    ) -> dict[str, Any]:
+        """Send invite link via Gmail SMTP and strip raw token from response when emailed."""
+        payload = {k: v for k, v in record.items() if k not in {"_raw_token", "project_name"}}
+        raw_token = record.get("_raw_token")
+        if record.get("already_active") or not raw_token:
+            payload.update(
+                {
+                    "email_sent": False,
+                    "email_error": None,
+                    "invite_url": None,
+                }
+            )
+            return payload
+
+        invite_url = (
+            email_mailer.build_invite_url(raw_token)
+            if email_mailer is not None and hasattr(email_mailer, "build_invite_url")
+            else build_invite_url(raw_token)
+        )
+        if email_mailer is None:
+            send_result = {
+                "sent": False,
+                "error": "Gmail SMTP is not configured (set GMAIL_SMTP_USER and GMAIL_SMTP_APP_PASSWORD).",
+            }
+        else:
+            inviter_label = inviter.display_name or inviter.email
+            send_result = email_mailer.send_project_invite(
+                to_email=str(record["email"]),
+                project_name=str(record.get("project_name") or "BioMind Project"),
+                role=str(record["role"]),
+                inviter_name=inviter_label,
+                invite_url=invite_url,
+                expires_at=str(record.get("expires_at") or ""),
+            )
+
+        email_sent = bool(send_result.get("sent"))
+        payload.update(
+            {
+                "email_sent": email_sent,
+                "email_error": None if email_sent else send_result.get("error"),
+                # Only expose fallback URL if email delivery did not succeed; when emailed,
+                # keep the secret token exclusively inside the invitee's Gmail inbox.
+                "invite_url": None if email_sent else invite_url,
+            }
+        )
+        return payload
+
     @app.post("/api/v1/projects/{project_id}/members", status_code=status.HTTP_201_CREATED)
     def invite_project_member(
         project_id: int,
@@ -353,7 +406,7 @@ def create_app(
         if user is None or workspace_store is None:
             raise HTTPException(status_code=503, detail="Workspace store is not configured.")
         try:
-            return workspace_store.invite_member(
+            record = workspace_store.invite_member(
                 project_id=project_id,
                 inviter_user_id=user.user_id,
                 email=body.email,
@@ -361,8 +414,73 @@ def create_app(
             )
         except PermissionError as error:
             raise HTTPException(status_code=403, detail=str(error)) from error
+        except LookupError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
+        return _dispatch_invite_email(record, inviter=user)
+
+    @app.post("/api/v1/projects/{project_id}/members/{member_id}/resend")
+    def resend_project_invite(
+        project_id: int,
+        member_id: int,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if user is None or workspace_store is None:
+            raise HTTPException(status_code=503, detail="Workspace store is not configured.")
+        try:
+            record = workspace_store.resend_invite(
+                project_id=project_id,
+                inviter_user_id=user.user_id,
+                member_id=member_id,
+            )
+        except PermissionError as error:
+            raise HTTPException(status_code=403, detail=str(error)) from error
+        except LookupError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+        return _dispatch_invite_email(record, inviter=user)
+
+    @app.get("/api/v1/invites/{token}")
+    def preview_project_invite(token: str) -> dict[str, Any]:
+        if workspace_store is None:
+            raise HTTPException(status_code=503, detail="Workspace store is not configured.")
+        preview = workspace_store.get_invite_preview(token)
+        if preview is None:
+            raise HTTPException(
+                status_code=404,
+                detail="This invite link is invalid, was already used, or has been revoked.",
+            )
+        if preview.get("expired"):
+            raise HTTPException(
+                status_code=410,
+                detail="This invite link has expired. Ask the project owner to send a new invitation.",
+            )
+        return preview
+
+    @app.post("/api/v1/invites/{token}/accept")
+    def accept_project_invite(
+        token: str,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        user = _require_user(authorization)
+        if user is None or workspace_store is None:
+            raise HTTPException(status_code=503, detail="Workspace store is not configured.")
+        try:
+            return workspace_store.accept_invite(
+                raw_token=token,
+                user_id=user.user_id,
+                user_email=user.email,
+                email_verified=bool(getattr(user, "email_verified", False)),
+            )
+        except PermissionError as error:
+            raise HTTPException(status_code=403, detail=str(error)) from error
+        except LookupError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=410, detail=str(error)) from error
 
     @app.delete("/api/v1/projects/{project_id}/members/{member_id}")
     def remove_project_member(
@@ -1206,6 +1324,7 @@ def build_live_app(database_url: str | None = None) -> FastAPI:
         rag_store=PostgresRAGStore(conn),
         embedder=BgeTextEmbedder(),
         reranker=BgeReranker(),
+        email_mailer=GmailInviteMailer(),
     )
 
 

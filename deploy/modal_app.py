@@ -15,7 +15,8 @@ Quick commands (run from repo root):
        modal secret create biomind-env \
          DATABASE_URL=... CF_ACCOUNT_ID=... CF_QUEUE_ID=... CF_QUEUE_API_TOKEN=... \
          R2_BUCKET_NAME=... R2_ENDPOINT_URL=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... \
-         SUPABASE_URL=... SUPABASE_PUBLISHABLE_KEY=...
+         SUPABASE_URL=... SUPABASE_PUBLISHABLE_KEY=... \
+         GMAIL_SMTP_USER=... GMAIL_SMTP_APP_PASSWORD=... BIOMIND_APP_URL=...
   3. One-time model download into Modal Volume (~3-4 GB, ~$0.35/month):
        modal run deploy/modal_app.py::prepare_models
   4. Deploy live:
@@ -438,6 +439,7 @@ def api():
     from apps.api.app.main import create_app
     from apps.worker.app.queue_consumer import CloudflareQueueConfig, CloudflareQueuePullClient
     from biomind.auth import SupabaseTokenVerifier
+    from biomind.email import GmailInviteMailer
     from biomind.persistence import R2Config, R2Storage, build_r2_client
     from biomind.persistence.db import ThreadLocalConnection
     from biomind.persistence.jobs import PostgresJobStore
@@ -508,4 +510,5 @@ def api():
         embedder=None,
         reranker=None,
         search_handler=modal_search_handler,
+        email_mailer=GmailInviteMailer(),
     )
