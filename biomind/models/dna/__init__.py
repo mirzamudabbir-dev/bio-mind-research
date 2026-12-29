@@ -7,6 +7,14 @@ from biomind.models.dna.dnabert2 import (
     VariantSequenceComparison,
     build_token_aware_windows,
 )
+from biomind.models.dna.interpret import (
+    build_model_consensus,
+    build_variant_perturbation_dict,
+    classify_mlm_llr,
+    compute_embedding_stats,
+    summarize_dnabert2_output,
+    summarize_nt500m_output,
+)
 from biomind.models.dna.nucleotide_transformer import (
     NucleotideTransformerEncoder,
     NtEmbeddingResult,
@@ -19,5 +27,11 @@ __all__ = [
     "NtEmbeddingResult",
     "NucleotideTransformerEncoder",
     "VariantSequenceComparison",
+    "build_model_consensus",
     "build_token_aware_windows",
+    "build_variant_perturbation_dict",
+    "classify_mlm_llr",
+    "compute_embedding_stats",
+    "summarize_dnabert2_output",
+    "summarize_nt500m_output",
 ]
