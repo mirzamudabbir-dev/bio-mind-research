@@ -277,7 +277,7 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
             <DnaCardLoader
               label="Searching hybrid corpus…"
               sublabel="pgvector + FTS + BGE reranker"
-              className="mt-3 rounded-xl border border-line-subtle bg-surface-subtle/50"
+              className="mt-3"
             />
           ) : kbResults !== null && (
             <div className="mt-3 space-y-2">
@@ -332,7 +332,7 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
             <DnaCardLoader
               label="Querying Europe PMC…"
               sublabel="Retrieving open-access literature"
-              className="mt-3 rounded-xl border border-line-subtle bg-surface-subtle/50"
+              className="mt-3"
             />
           ) : epmcHits.length > 0 && (
             <ul className="mt-3 max-h-60 space-y-2 overflow-y-auto pr-1">
@@ -514,7 +514,7 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
           <DnaCardLoader
             label="Loading indexed papers…"
             sublabel="Syncing knowledge corpus"
-            className="mt-4 rounded-xl border border-line-subtle bg-surface-subtle/40"
+            className="mt-4"
           />
         ) : filteredDocs.length === 0 ? (
           <p className="mt-4 rounded-xl border border-dashed border-line p-6 text-center text-sm text-ink-muted">

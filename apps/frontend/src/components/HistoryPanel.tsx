@@ -176,7 +176,7 @@ export function HistoryPanel({
           <DnaCardLoader
             label="Refreshing research archive…"
             sublabel="Fetching saved runs"
-            className="mt-4 rounded-xl border border-line-subtle bg-surface-subtle/40"
+            className="mt-4"
           />
         ) : filtered.length === 0 ? (
           <div className="mt-4 rounded-xl border border-dashed border-line bg-surface-subtle/50 p-8 text-center">
