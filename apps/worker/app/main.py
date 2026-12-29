@@ -62,7 +62,12 @@ def _build_worker_context():
     models = {
         "dna_encoder": DnaBert2Encoder(),
         "nt_encoder": NucleotideTransformerEncoder() if enable_nt else None,
-        "blast_adapter": NcbiBlastAdapter(database="nt"),
+        "blast_adapter": NcbiBlastAdapter(
+            database="nt",
+            poll_interval_seconds=5.0,
+            max_polls=30,  # up to 150 s so NCBI nt searches don't time out at 30 s
+            hitlist_size=25,
+        ),
         "taxonomy_adapter": NcbiTaxonomyAdapter(),
         "variant_adapter": EnsemblVariantAdapter(),
         "clinvar_adapter": ClinVarAdapter(),

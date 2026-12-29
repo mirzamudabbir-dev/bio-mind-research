@@ -218,6 +218,7 @@ class NcbiBlastAdapter:
         max_retries: int = 2,
         poll_interval_seconds: float = 5.0,
         max_polls: int = 6,
+        hitlist_size: int = 25,
         min_identity_pct: float = 95.0,
         min_coverage_pct: float = 80.0,
         max_evalue: float = 1e-5,
@@ -232,6 +233,7 @@ class NcbiBlastAdapter:
         self.max_retries = max_retries
         self.poll_interval_seconds = poll_interval_seconds
         self.max_polls = max_polls
+        self.hitlist_size = hitlist_size
         self.min_identity_pct = min_identity_pct
         self.min_coverage_pct = min_coverage_pct
         self.max_evalue = max_evalue
@@ -296,6 +298,7 @@ class NcbiBlastAdapter:
                 "PROGRAM": "blastn",
                 "DATABASE": self.database,
                 "QUERY": parsed.normalized_sequence,
+                "HITLIST_SIZE": str(self.hitlist_size),
             },
         )
         rid_match = _RID_RE.search(submit_resp.text)
