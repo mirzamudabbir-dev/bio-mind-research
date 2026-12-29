@@ -480,8 +480,11 @@ class PostgresWorkspaceStore:
             shared_ids = [sp["id"] for sp in shared_projects]
             can_manage = (not is_shared_sample) and (
                 owner_id == user_id
-                or (primary_pid is not None and active_roles.get(primary_pid) in {"owner", "editor"})
-                or any(active_roles.get(pid) == "owner" for pid in shared_ids)
+                or (
+                    owner_id is None
+                    and primary_pid is not None
+                    and active_roles.get(primary_pid) in {"owner", "editor"}
+                )
             )
             out.append(
                 {
@@ -551,13 +554,19 @@ class PostgresWorkspaceStore:
             if is_shared_sample:
                 raise PermissionError("Starter sample papers are always shared and cannot be modified.")
 
-        # Caller must own the document OR be owner/editor on its primary project.
-        authorized = doc_owner == user_id
-        if not authorized and current_pid is not None:
+        # Original document owner controls access across workspaces.
+        # Only fall back to project owner/editor when no user_id owns the doc.
+        if doc_owner is not None:
+            authorized = doc_owner == user_id
+        elif current_pid is not None:
             role = self.get_user_project_role(project_id=current_pid, user_id=user_id)
             authorized = role in {"owner", "editor"}
+        else:
+            authorized = False
         if not authorized:
-            raise PermissionError("Only the document owner or a project owner/editor can change access.")
+            raise PermissionError(
+                "Only the document owner can change visibility or move this document between workspaces."
+            )
 
         # Caller must have owner/editor role on every target project.
         for pid in unique_pids:
@@ -627,12 +636,15 @@ class PostgresWorkspaceStore:
             if is_shared:
                 raise PermissionError("Shared starter sample papers cannot be deleted.")
 
-            if project_id is not None:
+            if doc_owner is not None:
+                if doc_owner != user_id:
+                    raise PermissionError("Only the document owner can delete this paper.")
+            elif project_id is not None:
                 role = self.get_user_project_role(project_id=project_id, user_id=user_id)
                 if role not in {"owner", "editor"}:
                     raise PermissionError("Only project owners or editors can delete project papers.")
-            elif doc_owner != user_id:
-                raise PermissionError("You can only delete your own uploaded papers.")
+            else:
+                raise PermissionError("You do not have permission to delete this paper.")
 
             cur.execute("delete from public.documents where id = %s;", (doc_id,))
 
@@ -655,7 +667,9 @@ class PostgresWorkspaceStore:
         }
 
     def get_accessible_file_metadata(self, *, file_id: int, user_id: str) -> dict[str, Any] | None:
-        """Return metadata for an R2 file if the user owns it or belongs to its project."""
+        """Return metadata for an R2 file if user owns it, belongs to its project,
+        or has access via a linked shared_all / document_project_shares document.
+        """
         with self._conn.cursor() as cur:
             cur.execute(
                 """
@@ -671,9 +685,40 @@ class PostgresWorkspaceStore:
             return None
         owner_id = str(row[7]) if row[7] is not None else None
         project_id = int(row[8]) if row[8] is not None else None
-        if owner_id != user_id:
-            if project_id is None or self.get_user_project_role(project_id=project_id, user_id=user_id) is None:
-                return None
+        has_access = owner_id == user_id
+        if not has_access and project_id is not None:
+            has_access = (
+                self.get_user_project_role(project_id=project_id, user_id=user_id) is not None
+            )
+        if not has_access:
+            with self._conn.cursor() as cur:
+                cur.execute(
+                    """
+                    select 1
+                    from public.documents d
+                    where d.uploaded_file_id = %s
+                      and (
+                          d.is_shared_sample = true
+                          or d.access_scope = 'shared_all'
+                          or d.project_id in (
+                              select pm.project_id from public.project_members pm
+                              where pm.user_id = %s and pm.status = 'active'
+                          )
+                          or exists (
+                              select 1 from public.document_project_shares dps
+                              join public.project_members pm on pm.project_id = dps.project_id
+                              where dps.document_id = d.id
+                                and pm.user_id = %s
+                                and pm.status = 'active'
+                          )
+                      )
+                    limit 1;
+                    """,
+                    (file_id, user_id, user_id),
+                )
+                has_access = cur.fetchone() is not None
+        if not has_access:
+            return None
         return {
             "id": int(row[0]),
             "bucket_name": row[1],

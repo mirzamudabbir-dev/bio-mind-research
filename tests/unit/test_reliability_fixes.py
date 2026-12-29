@@ -543,3 +543,62 @@ def test_api_patch_document_access_validation_and_permissions() -> None:
         headers={"Authorization": "Bearer ok"},
     )
     assert r_bad.status_code == 422
+
+
+def test_workspace_owner_only_guards_and_shared_file_metadata() -> None:
+    from biomind.persistence.workspace import PostgresWorkspaceStore
+
+    class _Cur:
+        def __init__(self, responses: list[Any]) -> None:
+            self._responses = responses
+            self._last: Any = None
+
+        def __enter__(self) -> "_Cur":
+            return self
+
+        def __exit__(self, *args: Any) -> None:
+            return None
+
+        def execute(self, sql: str, params: tuple[Any, ...] = ()) -> None:
+            self._last = self._responses.pop(0) if self._responses else None
+
+        def fetchone(self) -> Any:
+            return self._last
+
+    class _Conn:
+        def __init__(self, responses: list[Any]) -> None:
+            self._responses = responses
+
+        def cursor(self) -> _Cur:
+            return _Cur(self._responses)
+
+        def commit(self) -> None:
+            return None
+
+    # 1. Project editor cannot change access of another user's doc shared into the project.
+    ws_access = PostgresWorkspaceStore(
+        _Conn([(4, "personal.pdf", "owner-1", 10, False, "projects")])
+    )
+    with pytest.raises(PermissionError, match="Only the document owner"):
+        ws_access.update_document_access(
+            document_id=4, user_id="editor-2", access_scope="personal", project_ids=[]
+        )
+
+    # 2. Project editor cannot delete another user's doc shared into the project.
+    ws_del = PostgresWorkspaceStore(
+        _Conn([(4, "personal.pdf", "owner-1", 10, False, 7, "users/owner-1/personal.pdf")])
+    )
+    with pytest.raises(PermissionError, match="Only the document owner"):
+        ws_del.delete_document(document_id=4, user_id="editor-2")
+
+    # 3. Teammate can read file metadata via linked shared_all / document_project_shares row.
+    ws_file = PostgresWorkspaceStore(
+        _Conn(
+            [
+                (7, "biomind-docs", "users/owner-1/personal.pdf", "personal.pdf", "application/pdf", 1234, "abc", "owner-1", None, "2026-12-29"),
+                (1,),
+            ]
+        )
+    )
+    meta = ws_file.get_accessible_file_metadata(file_id=7, user_id="teammate-2")
+    assert meta is not None and meta["original_filename"] == "personal.pdf"
