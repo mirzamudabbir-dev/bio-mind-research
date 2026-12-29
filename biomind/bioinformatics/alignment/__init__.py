@@ -19,6 +19,11 @@ from biomind.bioinformatics.alignment.compare import (
     reverse_complement,
 )
 
+from biomind.bioinformatics.alignment.species_panel import (
+    CURATED_SPECIES_PANEL,
+    ReferencePanelSpec,
+    SpeciesReferencePanel,
+)
 from biomind.bioinformatics.alignment.taxonomy import (
     LineageNode,
     NcbiTaxonomyAdapter,
@@ -32,14 +37,17 @@ from biomind.bioinformatics.alignment.taxonomy import (
 __all__ = [
     "BlastHit",
     "BlastSearchResult",
+    "CURATED_SPECIES_PANEL",
     "ConservedRun",
     "LineageNode",
     "MultiSequenceComparisonResult",
     "NcbiBlastAdapter",
     "NcbiTaxonomyAdapter",
     "PairwiseComparison",
+    "ReferencePanelSpec",
     "SequenceDetail",
     "SequenceDifference",
+    "SpeciesReferencePanel",
     "TaxonRecord",
     "compare_dna_sequences",
     "compare_pair",

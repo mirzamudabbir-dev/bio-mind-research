@@ -89,9 +89,12 @@ class WorkflowDependencies:
     """Injectable models, adapters, and retriever used by workflow nodes."""
 
     dna_encoder: Any = None
+    dnabert_s_encoder: Any = None
+    species_panel: Any = None
     nt_encoder: Any = None
     blast_adapter: Any = None
     taxonomy_adapter: Any = None
+    protein_adapter: Any = None
     variant_adapter: Any = None
     clinvar_adapter: Any = None
     gnomad_adapter: Any = None
@@ -329,6 +332,8 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
             "model_consensus": None,
             "blast_result": None,
             "species_identification": None,
+            "species_panel_result": None,
+            "protein_analysis": None,
         }
 
         query_dnabert2_vec: list[float] | None = None
@@ -418,6 +423,33 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
             analysis.get("embedding_summary"),
             analysis.get("nt_embedding_summary"),
         )
+
+        # Fast local species-aware DNABERT-S reference-panel lookup (never waits on NCBI)
+        if deps.dnabert_s_encoder is not None and deps.species_panel is not None:
+            try:
+                ds_emb = deps.dnabert_s_encoder.encode_sequence(cleaned_seq)
+                panel_res = deps.species_panel.classify(list(ds_emb.pooled_embedding))
+                analysis["species_panel_result"] = panel_res
+            except Exception as error:
+                warnings.append(f"DNABERT-S species panel step failed and was skipped: {error}")
+
+        # Fast 6-frame ORF -> EBI HMMER (Swiss-Prot) -> UniProt protein/domain/GO lookup
+        if deps.protein_adapter is not None:
+            try:
+                prot_res = deps.protein_adapter.analyze_dna_sequence(cleaned_seq)
+                analysis["protein_analysis"] = prot_res
+            except ExternalServiceError as error:
+                errors.append(
+                    _error_record(
+                        "sequence_analysis.protein_lookup",
+                        error,
+                        retryable=error.retryable,
+                        category="external_service_error",
+                    )
+                )
+                warnings.append(f"UniProt/HMMER protein lookup unavailable: {error}")
+            except Exception as error:
+                warnings.append(f"UniProt/HMMER protein lookup skipped: {error}")
 
         if deps.blast_adapter is not None:
             try:
@@ -971,6 +1003,16 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
         if top_hit and top_hit.get("accession"):
             subquestions.append(f"{top_hit['accession']} {top_hit.get('title', '')[:80]}".strip())
 
+        prot = (state.get("sequence_analysis") or {}).get("protein_analysis") or {}
+        p_best = prot.get("best_match") if prot.get("status") == "matched" else None
+        if p_best:
+            g_sym = (p_best.get("gene_symbols") or [""])[0]
+            p_name = p_best.get("protein_name") or ""
+            org_name = p_best.get("organism_name") or ""
+            query_bits = " ".join(x for x in (g_sym, org_name, p_name[:50]) if x).strip()
+            if query_bits:
+                subquestions.append(query_bits)
+
         comp = state.get("comparison_analysis") or {}
         seen_accs: set[str] = set()
         for seq_entry in comp.get("sequences") or []:
@@ -1132,6 +1174,34 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
             elif sp_id.get("status") == "unidentified":
                 computed.append(
                     "Species identification: unidentified — insufficient BLASTn/taxonomy evidence."
+                )
+
+            sp_panel = seq_analysis.get("species_panel_result") or {}
+            if sp_panel.get("status") in {"panel_match", "ambiguous_panel_match"}:
+                computed.append(
+                    f"DNABERT-S curated panel ({sp_panel['status']}, "
+                    f"{sp_panel.get('panel_species_count')} species): top match "
+                    f"{sp_panel.get('top_species')} (cosine={sp_panel.get('top_similarity')}). "
+                    "Reference-panel similarity only; not a full-database classification."
+                )
+            elif sp_panel.get("status") == "out_of_panel":
+                computed.append(
+                    f"DNABERT-S curated panel: out_of_panel (best cosine={sp_panel.get('top_similarity')} "
+                    f"below threshold {sp_panel.get('min_similarity_threshold')})."
+                )
+
+            prot = seq_analysis.get("protein_analysis") or {}
+            p_best = prot.get("best_match") if prot.get("status") == "matched" else None
+            if p_best:
+                genes_txt = ", ".join(p_best.get("gene_symbols") or []) or "unnamed gene"
+                org_txt = p_best.get("organism_name") or "unknown organism"
+                tax_txt = f" (taxid:{p_best['taxid']})" if p_best.get("taxid") else ""
+                dom_txt = ", ".join(d["id"] for d in (p_best.get("domains") or [])[:4])
+                dom_part = f"; domains: {dom_txt}" if dom_txt else ""
+                db_facts.append(
+                    f"UniProtKB/Swiss-Prot {p_best['uniprot_accession']} (via EBI HMMER frame "
+                    f"{p_best['frame']}, e-value={p_best['evalue']:.2e}): {p_best.get('protein_name')} "
+                    f"[{genes_txt}] in {org_txt}{tax_txt}{dom_part}."
                 )
 
         comp_analysis = state.get("comparison_analysis")
@@ -1741,6 +1811,8 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
             model_insights=model_insights,
             blast_details=blast_details,
             species_identification=seq_analysis.get("species_identification"),
+            species_panel_result=seq_analysis.get("species_panel_result"),
+            protein_analysis=seq_analysis.get("protein_analysis"),
             variant_details=variant_anns,
             verification_checks=checks_list,
             executive_metrics=executive_metrics,

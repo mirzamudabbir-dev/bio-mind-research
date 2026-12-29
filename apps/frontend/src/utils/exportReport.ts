@@ -161,6 +161,28 @@ export function buildReportMarkdown(envelope: ReportEnvelope): string {
     lines.push("");
   };
 
+  if (report.species_panel_result) {
+    const spn = report.species_panel_result;
+    lines.push("## DNABERT-S Curated Species Panel");
+    lines.push(`- **Status:** ${spn.status}`);
+    lines.push(`- **Top species:** ${spn.top_species ?? "Out of panel"}${spn.top_similarity !== null ? ` (cosine ${spn.top_similarity.toFixed(4)})` : ""}`);
+    lines.push(`- **Scope:** ${spn.scope_note}`);
+    lines.push("");
+  }
+
+  if (report.protein_analysis?.status === "matched" && report.protein_analysis.best_match) {
+    const pm = report.protein_analysis.best_match;
+    lines.push("## Translated Protein & Function (UniProtKB/Swiss-Prot)");
+    lines.push(`- **Accession:** ${pm.uniprot_accession} (${pm.protein_name ?? "unnamed"})`);
+    lines.push(`- **Genes:** ${pm.gene_symbols.join(", ") || "—"}`);
+    lines.push(`- **Organism:** ${pm.organism_name ?? "—"}${pm.taxid ? ` (taxid:${pm.taxid})` : ""}`);
+    lines.push(`- **Frame / E-value:** ${pm.frame} (${pm.dna_start}–${pm.dna_end} bp) / ${pm.evalue.toExponential(2)}`);
+    if (pm.function_summary) lines.push(`- **Function:** ${pm.function_summary}`);
+    if (pm.domains.length > 0) lines.push(`- **Domains:** ${pm.domains.map((d) => `${d.database}:${d.id}`).join(", ")}`);
+    if (pm.go_terms.length > 0) lines.push(`- **GO terms:** ${pm.go_terms.map((g) => `${g.id} ${g.term}`).join("; ")}`);
+    lines.push("");
+  }
+
   if (report.species_identification) {
     const sp = report.species_identification;
     lines.push("## Species Identification");

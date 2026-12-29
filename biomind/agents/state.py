@@ -40,6 +40,8 @@ class StructuredReport(BaseModel):
     model_insights: dict[str, Any] | None = None
     blast_details: dict[str, Any] | None = None
     species_identification: dict[str, Any] | None = None
+    species_panel_result: dict[str, Any] | None = None
+    protein_analysis: dict[str, Any] | None = None
     variant_details: list[dict[str, Any]] = Field(default_factory=list)
     verification_checks: list[dict[str, Any]] = Field(default_factory=list)
     executive_metrics: dict[str, Any] | None = None

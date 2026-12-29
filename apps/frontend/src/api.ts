@@ -542,6 +542,65 @@ export interface ExecutiveMetrics {
   genome_assembly?: string | null;
 }
 
+export interface SpeciesPanelMatch {
+  species: string;
+  common_name: string | null;
+  taxid: number | null;
+  kingdom: string | null;
+  gene: string | null;
+  accession: string | null;
+  similarity: number;
+}
+
+export interface SpeciesPanelResult {
+  status: string;
+  top_species: string | null;
+  top_common_name: string | null;
+  top_taxid: number | null;
+  top_kingdom: string | null;
+  top_similarity: number | null;
+  margin_over_runner_up: number | null;
+  model_id: string;
+  panel_species_count: number;
+  panel_loci_count: number;
+  min_similarity_threshold?: number;
+  matches: SpeciesPanelMatch[];
+  scope_note: string;
+}
+
+export interface ProteinMatchDetail {
+  uniprot_accession: string;
+  entry_name: string | null;
+  protein_name: string | null;
+  gene_symbols: string[];
+  organism_name: string | null;
+  organism_common_name: string | null;
+  taxid: number | null;
+  lineage: string[];
+  function_summary: string | null;
+  subcellular_locations: string[];
+  go_terms: Array<{ id: string; aspect: string; term: string }>;
+  domains: Array<{ database: string; id: string; name: string }>;
+  uniprot_url: string | null;
+  evalue: number;
+  score: number;
+  frame: string;
+  strand: string;
+  dna_start: number;
+  dna_end: number;
+  peptide_len: number;
+  peptide_preview?: string;
+}
+
+export interface ProteinAnalysis {
+  status: "matched" | "no_hits" | "no_coding_frame";
+  database: string;
+  retrieved_at: string;
+  note: string;
+  best_match: ProteinMatchDetail | null;
+  hits: Array<Record<string, unknown>>;
+}
+
 export interface StructuredReport {
   research_id: string;
   input_type: InputMode;
@@ -561,6 +620,8 @@ export interface StructuredReport {
   } | null;
   blast_details?: CompareBlastResult | null;
   species_identification?: SpeciesIdentification | null;
+  species_panel_result?: SpeciesPanelResult | null;
+  protein_analysis?: ProteinAnalysis | null;
   variant_details?: VariantDetail[];
   verification_checks?: VerificationCheckItem[];
   executive_metrics?: ExecutiveMetrics | null;

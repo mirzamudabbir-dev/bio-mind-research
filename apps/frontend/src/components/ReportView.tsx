@@ -8,6 +8,7 @@ import {
 import { ComparisonReportSection } from "./ComparisonReportSection";
 import { DatabaseEvidenceSection } from "./report/DatabaseEvidenceSection";
 import { ModelInsightsSection } from "./report/ModelInsightsSection";
+import { ProteinFunctionCard } from "./report/ProteinFunctionCard";
 import { SequenceProfileSection } from "./report/SequenceProfileSection";
 import { SpeciesIdCard } from "./report/SpeciesIdCard";
 import {
@@ -226,6 +227,7 @@ export function ReportView({ envelope }: ReportViewProps) {
   const jumpLinks = [
     { id: "sec-summary", label: "Summary", show: true },
     { id: "sec-species", label: "Species ID", show: Boolean(report.species_identification) },
+    { id: "sec-protein", label: "Protein & Panel", show: Boolean(report.protein_analysis || report.species_panel_result) },
     { id: "sec-models", label: "AI Models", show: hasModels },
     { id: "sec-sequence", label: "DNA Profile", show: Boolean(seqProf) },
     { id: "sec-databases", label: "Databases", show: hasDbCards },
@@ -411,6 +413,14 @@ export function ReportView({ envelope }: ReportViewProps) {
       {/* Species Identification Card (BLASTn + NCBI Taxonomy LCA + DNABERT-2 / NT-500M concordance) */}
       {report.species_identification && (
         <SpeciesIdCard data={report.species_identification} />
+      )}
+
+      {/* DNABERT-S Reference Panel + Translated ORF -> UniProt/GO Protein Card */}
+      {(report.protein_analysis || report.species_panel_result) && (
+        <ProteinFunctionCard
+          protein={report.protein_analysis}
+          speciesPanel={report.species_panel_result}
+        />
       )}
 
       {/* Translated DNABERT-2 & NT-v2-500M Model Insights */}

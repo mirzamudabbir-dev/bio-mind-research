@@ -50,6 +50,9 @@ RERANK_MODEL_REVISION = "2cfc18c9415c912f9d8155881c133215df768a70"
 MODELS_MOUNT = "/models"
 HF_CACHE_DIR = f"{MODELS_MOUNT}/hf_cache"
 DNABERT_SNAPSHOT_DIR = f"{MODELS_MOUNT}/dnabert2-cuda"
+DNABERT_S_MODEL_ID = "zhihan1996/DNABERT-S"
+DNABERT_S_SNAPSHOT_DIR = f"{MODELS_MOUNT}/dnabert_s-cuda"
+SPECIES_PANEL_PATH = f"{MODELS_MOUNT}/species_panel/panel.json"
 
 app = modal.App(APP_NAME)
 model_volume = modal.Volume.from_name(MODEL_VOLUME_NAME, create_if_missing=True)
@@ -174,6 +177,102 @@ def prepare_models() -> dict[str, str]:
 
 @app.function(
     image=gpu_image,
+    volumes={MODELS_MOUNT: model_volume},
+    timeout=900,
+    min_containers=0,
+    scaledown_window=15,
+)
+def prepare_species_intelligence() -> dict:
+    """Download/patch DNABERT-S (117M) and build the curated species reference panel on Modal Volume."""
+    import json
+    import sys
+    from datetime import datetime, timezone
+
+    import requests
+    from huggingface_hub import snapshot_download
+
+    if "/root" not in sys.path:
+        sys.path.insert(0, "/root")
+
+    os.environ["HF_HOME"] = HF_CACHE_DIR
+    snapshot_download(repo_id=DNABERT_S_MODEL_ID, local_dir=DNABERT_S_SNAPSHOT_DIR)
+    triton_file = Path(DNABERT_S_SNAPSHOT_DIR) / "flash_attn_triton.py"
+    if triton_file.is_file():
+        triton_file.write_text(
+            "# Modal CUDA/PyTorch-compatible Triton fallback\n"
+            "flash_attn_qkvpacked_func = None\n",
+            encoding="utf-8",
+        )
+
+    from biomind.bioinformatics.alignment.species_panel import CURATED_SPECIES_PANEL
+    from biomind.bioinformatics.sequence import parse_dna_sequence
+    from biomind.models.dna.dnabert_s import DNABERT_S_EMBEDDING_DIM, DnaBertSEncoder
+
+    encoder = DnaBertSEncoder(
+        model_path_or_id=DNABERT_S_SNAPSHOT_DIR,
+        device="cpu",
+        dtype_name="float32",
+        unload_after_use=False,
+    )
+    entries = []
+    skipped = []
+    for spec in CURATED_SPECIES_PANEL:
+        try:
+            r = requests.get(
+                "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi",
+                params={
+                    "db": "nuccore",
+                    "id": spec.accession,
+                    "seq_start": str(spec.seq_start),
+                    "seq_stop": str(spec.seq_stop),
+                    "strand": spec.strand,
+                    "rettype": "fasta",
+                    "retmode": "text",
+                    "tool": "biomind-research",
+                },
+                timeout=20,
+            )
+            if r.status_code != 200 or not r.text.strip():
+                skipped.append(f"{spec.species}/{spec.accession}: HTTP {r.status_code}")
+                continue
+            parsed = parse_dna_sequence(r.text, sequence_format="auto", allow_unknown_n=True)
+            emb = encoder.encode_sequence(parsed.normalized_sequence)
+            entries.append(
+                {
+                    "species": spec.species,
+                    "common_name": spec.common_name,
+                    "taxid": spec.taxid,
+                    "kingdom": spec.kingdom,
+                    "gene": spec.gene,
+                    "accession": spec.accession,
+                    "sequence_length": parsed.length,
+                    "embedding": emb.pooled_embedding,
+                }
+            )
+        except Exception as err:
+            skipped.append(f"{spec.species}/{spec.accession}: {err}")
+
+    panel_path = Path(SPECIES_PANEL_PATH)
+    panel_path.parent.mkdir(parents=True, exist_ok=True)
+    panel_payload = {
+        "model_id": DNABERT_S_MODEL_ID,
+        "embedding_dim": DNABERT_S_EMBEDDING_DIM,
+        "built_at": datetime.now(timezone.utc).isoformat(),
+        "entries": entries,
+    }
+    panel_path.write_text(json.dumps(panel_payload), encoding="utf-8")
+    model_volume.commit()
+    return {
+        "status": "ready",
+        "dnabert_s_dir": DNABERT_S_SNAPSHOT_DIR,
+        "panel_path": SPECIES_PANEL_PATH,
+        "indexed_loci": len(entries),
+        "skipped": skipped,
+    }
+
+
+@app.function(
+    image=gpu_image,
     gpu=["L4", "A10G"],     # 24 GB VRAM: prefer L4, fall back to A10G if L4 is constrained.
     cpu=2.0,
     memory=8192,
@@ -196,6 +295,8 @@ def run_gpu_worker_drain(max_messages: int = 10) -> dict[str, int]:
     os.environ["BIOMIND_LOW_RAM"] = "false"
     os.environ["BIOMIND_ENABLE_NT"] = "true"
     os.environ["BIOMIND_DNA_MODEL_PATH"] = DNABERT_SNAPSHOT_DIR
+    os.environ["BIOMIND_DNABERT_S_PATH"] = DNABERT_S_SNAPSHOT_DIR
+    os.environ["BIOMIND_SPECIES_PANEL_PATH"] = SPECIES_PANEL_PATH
     os.environ["BIOMIND_LLM_MODEL_ID"] = LLM_MODEL_ID
     os.environ["BIOMIND_LLM_MODEL_REVISION"] = LLM_MODEL_REVISION
 

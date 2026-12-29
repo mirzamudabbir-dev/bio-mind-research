@@ -23,7 +23,12 @@ from apps.worker.app.job_runner import process_queue_message
 from apps.worker.app.queue_consumer import CloudflareQueueConfig, CloudflareQueuePullClient
 from biomind.agents import build_biomind_graph, create_postgres_checkpointer
 from biomind.agents.nodes import WorkflowDependencies
-from biomind.bioinformatics.alignment import NcbiBlastAdapter, NcbiTaxonomyAdapter
+from biomind.bioinformatics.alignment import (
+    NcbiBlastAdapter,
+    NcbiTaxonomyAdapter,
+    SpeciesReferencePanel,
+)
+from biomind.bioinformatics.sequence import EbiHmmerProteinAdapter
 from biomind.bioinformatics.variants import (
     AlphaGenomeAdapter,
     ClinVarAdapter,
@@ -31,7 +36,7 @@ from biomind.bioinformatics.variants import (
     GnomadAdapter,
 )
 from biomind.env import load_dotenv
-from biomind.models.dna import DnaBert2Encoder, NucleotideTransformerEncoder
+from biomind.models.dna import DnaBert2Encoder, DnaBertSEncoder, NucleotideTransformerEncoder
 from biomind.models.llm import QwenTextGenerator
 from biomind.persistence import R2Config, R2Storage, build_r2_client
 from biomind.persistence.jobs import PostgresJobStore
@@ -59,8 +64,11 @@ def _build_worker_context():
         print("Warning: R2 not configured; literature_ingest jobs will fail cleanly.")
 
     enable_nt = os.environ.get("BIOMIND_ENABLE_NT", "").strip().lower() in {"1", "true", "yes", "on"}
+    species_panel = SpeciesReferencePanel.from_json_file()
     models = {
         "dna_encoder": DnaBert2Encoder(),
+        "dnabert_s_encoder": DnaBertSEncoder() if species_panel is not None else None,
+        "species_panel": species_panel,
         "nt_encoder": NucleotideTransformerEncoder() if enable_nt else None,
         "blast_adapter": NcbiBlastAdapter(
             database="core_nt",
@@ -70,6 +78,7 @@ def _build_worker_context():
             hitlist_size=25,
         ),
         "taxonomy_adapter": NcbiTaxonomyAdapter(),
+        "protein_adapter": EbiHmmerProteinAdapter(),
         "variant_adapter": EnsemblVariantAdapter(),
         "clinvar_adapter": ClinVarAdapter(),
         "gnomad_adapter": GnomadAdapter(),
@@ -135,9 +144,12 @@ def _make_graph_factory(workspace_store, rag_store, checkpointer, models):
         )
         deps = WorkflowDependencies(
             dna_encoder=models["dna_encoder"],
+            dnabert_s_encoder=models["dnabert_s_encoder"],
+            species_panel=models["species_panel"],
             nt_encoder=models["nt_encoder"],
             blast_adapter=models["blast_adapter"],
             taxonomy_adapter=models["taxonomy_adapter"],
+            protein_adapter=models["protein_adapter"],
             variant_adapter=models["variant_adapter"],
             clinvar_adapter=models["clinvar_adapter"],
             gnomad_adapter=models["gnomad_adapter"],
