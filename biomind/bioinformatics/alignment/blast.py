@@ -25,6 +25,7 @@ from biomind.bioinformatics.sequence import parse_dna_sequence
 
 BLAST_URL = "https://blast.ncbi.nlm.nih.gov/Blast.cgi"
 _RID_RE = re.compile(r"RID\s*=\s*([A-Z0-9-]+)")
+_RTOE_RE = re.compile(r"RTOE\s*=\s*(\d+)")
 _STATUS_RE = re.compile(r"Status\s*=\s*([A-Z]+)")
 
 BlastStatus = Literal["matched", "no_confident_match", "no_hits"]
@@ -219,6 +220,7 @@ class NcbiBlastAdapter:
         poll_interval_seconds: float = 5.0,
         max_polls: int = 6,
         hitlist_size: int = 25,
+        megablast: bool = False,
         min_identity_pct: float = 95.0,
         min_coverage_pct: float = 80.0,
         max_evalue: float = 1e-5,
@@ -234,6 +236,7 @@ class NcbiBlastAdapter:
         self.poll_interval_seconds = poll_interval_seconds
         self.max_polls = max_polls
         self.hitlist_size = hitlist_size
+        self.megablast = megablast
         self.min_identity_pct = min_identity_pct
         self.min_coverage_pct = min_coverage_pct
         self.max_evalue = max_evalue
@@ -291,16 +294,18 @@ class NcbiBlastAdapter:
         post_fn = self._http_post or requests.post
         get_fn = self._http_get or requests.get
 
-        submit_resp = self._call_with_retry(
-            post_fn,
-            data={
-                "CMD": "Put",
-                "PROGRAM": "blastn",
-                "DATABASE": self.database,
-                "QUERY": parsed.normalized_sequence,
-                "HITLIST_SIZE": str(self.hitlist_size),
-            },
-        )
+        submit_data = {
+            "CMD": "Put",
+            "PROGRAM": "blastn",
+            "DATABASE": self.database,
+            "QUERY": parsed.normalized_sequence,
+            "HITLIST_SIZE": str(self.hitlist_size),
+            "TOOL": "biomind-research",
+        }
+        if self.megablast:
+            submit_data["MEGABLAST"] = "on"
+
+        submit_resp = self._call_with_retry(post_fn, data=submit_data)
         rid_match = _RID_RE.search(submit_resp.text)
         if not rid_match:
             raise ExternalServiceError(
@@ -310,10 +315,24 @@ class NcbiBlastAdapter:
             )
         rid = rid_match.group(1)
 
+        # Honor NCBI's estimated execution time (RTOE) before first poll to reduce throttling.
+        rtoe_match = _RTOE_RE.search(submit_resp.text)
+        if rtoe_match:
+            try:
+                initial_wait = min(max(int(rtoe_match.group(1)), 5), 25)
+                self._sleep(initial_wait)
+            except ValueError:
+                pass
+
         for _ in range(self.max_polls):
             status_resp = self._call_with_retry(
                 get_fn,
-                params={"CMD": "Get", "FORMAT_OBJECT": "SearchInfo", "RID": rid},
+                params={
+                    "CMD": "Get",
+                    "FORMAT_OBJECT": "SearchInfo",
+                    "RID": rid,
+                    "TOOL": "biomind-research",
+                },
             )
             status_match = _STATUS_RE.search(status_resp.text)
             status_val = status_match.group(1) if status_match else "UNKNOWN"
