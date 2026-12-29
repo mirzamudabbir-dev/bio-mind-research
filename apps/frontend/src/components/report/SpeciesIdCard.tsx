@@ -121,12 +121,15 @@ export function SpeciesIdCard({
           className={`bm-tabular rounded-md border px-2 py-0.5 font-mono text-[0.68rem] font-semibold ${
             conc.status === "concordant"
               ? "border-verified-border bg-verified-soft text-verified"
-              : conc.status === "discordant"
-                ? "border-warning-border bg-warning-soft text-warning"
-                : "border-line bg-surface-subtle text-ink-secondary"
+              : conc.status === "tied_concordant"
+                ? "border-brand-soft-border bg-brand-soft text-brand-ink"
+                : conc.status === "discordant"
+                  ? "border-warning-border bg-warning-soft text-warning"
+                  : "border-line bg-surface-subtle text-ink-secondary"
           }`}
         >
-          {conc.method_count > 0 ? `${conc.agreement_count}/${conc.method_count}` : "—"} {conc.status}
+          {conc.method_count > 0 ? `${conc.agreement_count}/${conc.method_count}` : "—"}{" "}
+          {conc.status.replace(/_/g, " ")}
         </span>
         {conc.active_methods.map((m) => (
           <span

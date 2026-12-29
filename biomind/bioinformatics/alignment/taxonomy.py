@@ -149,11 +149,33 @@ def parse_taxonomy_xml(xml_bytes: bytes) -> dict[int, TaxonRecord]:
     return records
 
 
+_SYNTHETIC_TAXIDS = frozenset({28384, 32630, 81077, 12908})  # other/synthetic/artificial/unclassified
+
+
+def _is_synthetic_taxon(record: TaxonRecord) -> bool:
+    if record.taxid in _SYNTHETIC_TAXIDS:
+        return True
+    sci_lower = record.scientific_name.lower()
+    if any(tok in sci_lower for tok in ("synthetic construct", "artificial", "unclassified")):
+        return True
+    for node in record.lineage:
+        if node.taxid in _SYNTHETIC_TAXIDS:
+            return True
+    return False
+
+
 def compute_lca(records: list[TaxonRecord]) -> tuple[LineageNode | None, list[LineageNode]]:
-    """Compute exact Last Common Ancestor (LCA) across one or more TaxonRecord lineages."""
+    """Compute exact Last Common Ancestor (LCA) across one or more TaxonRecord lineages.
+
+    Excludes synthetic/artificial/unclassified records when biological taxa are also present
+    so a lab clone (e.g. taxid:32630) never collapses a real biological LCA to empty.
+    """
     valid = [r for r in records if r.lineage]
     if not valid:
         return None, []
+    biological = [r for r in valid if not _is_synthetic_taxon(r)]
+    if biological:
+        valid = biological
     if len(valid) == 1:
         lin = valid[0].lineage
         return lin[-1], lin
@@ -714,25 +736,48 @@ def identify_species(
                         f"NT-500M concordance encoding failed for {hit_obj.accession}: {error}"
                     )
 
-    # Assign independent ranks per model space
+    # Assign independent competition ranks per model space (exact ties share rank 1)
     if d_active:
         d_sorted = sorted(
             [c for c in candidates if c["dnabert2_cosine"] is not None],
             key=lambda c: -float(c["dnabert2_cosine"]),
         )
+        prev_val: float | None = None
+        curr_rank = 1
         for idx, c in enumerate(d_sorted, start=1):
-            c["dnabert2_rank"] = idx
+            val = float(c["dnabert2_cosine"])
+            if prev_val is None or abs(val - prev_val) > 1e-6:
+                curr_rank = idx
+                prev_val = val
+            c["dnabert2_rank"] = curr_rank
     if n_active:
         n_sorted = sorted(
             [c for c in candidates if c["nt500m_cosine"] is not None],
             key=lambda c: -float(c["nt500m_cosine"]),
         )
+        prev_val_n: float | None = None
+        curr_rank_n = 1
         for idx, c in enumerate(n_sorted, start=1):
-            c["nt500m_rank"] = idx
+            val = float(c["nt500m_cosine"])
+            if prev_val_n is None or abs(val - prev_val_n) > 1e-6:
+                curr_rank_n = idx
+                prev_val_n = val
+            c["nt500m_rank"] = curr_rank_n
 
-    # Cross-method concordance against top BLASTn candidate
+    # Update BLAST competition rank for exact bit-score ties
+    prev_bit: float | None = None
+    curr_b_rank = 1
+    for idx, c in enumerate(candidates, start=1):
+        bval = float(c["blast_bit_score"])
+        if prev_bit is None or abs(bval - prev_bit) > 1e-6:
+            curr_b_rank = idx
+            prev_bit = bval
+        c["blast_rank"] = curr_b_rank
+
+    # Cross-method concordance against top BLASTn candidate(s)
     active_methods = ["BLASTn"]
     top_acc = candidates[0]["accession"]
+    blast_top_count = sum(1 for c in candidates if c["blast_rank"] == 1)
     agreement = 1
     if d_active:
         active_methods.append("DNABERT-2")
@@ -744,7 +789,13 @@ def identify_species(
             agreement += 1
 
     method_count = len(active_methods)
-    if method_count >= 2 and agreement == method_count:
+    if blast_top_count >= 2 and method_count >= 2 and agreement == method_count:
+        conc_status = "tied_concordant"
+        conc_summary = (
+            f"Exact tie across {blast_top_count} candidate species: all {method_count}/{method_count} "
+            f"active methods ({', '.join(active_methods)}) score them identically (conserved region)."
+        )
+    elif method_count >= 2 and agreement == method_count:
         conc_status = "concordant"
         conc_summary = (
             f"All {method_count}/{method_count} active methods ({', '.join(active_methods)}) "

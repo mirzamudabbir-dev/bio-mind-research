@@ -225,6 +225,7 @@ export function ReportView({ envelope }: ReportViewProps) {
 
   const jumpLinks = [
     { id: "sec-summary", label: "Summary", show: true },
+    { id: "sec-species", label: "Species ID", show: Boolean(report.species_identification) },
     { id: "sec-models", label: "AI Models", show: hasModels },
     { id: "sec-sequence", label: "DNA Profile", show: Boolean(seqProf) },
     { id: "sec-databases", label: "Databases", show: hasDbCards },

@@ -112,7 +112,17 @@ def test_parse_taxonomy_xml_and_lca() -> None:
 
     human = TaxonRecord(9606, "Homo sapiens", "human", "species", _HUMAN_LIN)
     chimp = TaxonRecord(9598, "Pan troglodytes", "chimpanzee", "species", _CHIMP_LIN)
-    lca, shared = compute_lca([human, chimp])
+    synth = TaxonRecord(
+        32630,
+        "synthetic construct",
+        None,
+        "no rank",
+        [
+            LineageNode(28384, "no rank", "other sequences"),
+            LineageNode(32630, "no rank", "synthetic construct"),
+        ],
+    )
+    lca, shared = compute_lca([human, chimp, synth])
     assert lca is not None
     assert lca.name == "Hominidae"
     assert lca.rank == "family"
