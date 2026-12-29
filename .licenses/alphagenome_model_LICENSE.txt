@@ -1,0 +1,6 @@
+AlphaGenome Model API (alphagenome-model / AlphaGenome 2)
+Recorded: 2026-12-27T17:37:10.312073+00:00
+Terms: https://alphagenome.google/terms
+GENCODE Terms: https://www.ebi.ac.uk/about/terms-of-use
+Notice: Non-commercial research use only. Outputs must NOT be used to train other ML models.
+Clinical safety: Not for medical advice, clinical diagnosis, or prognosis.

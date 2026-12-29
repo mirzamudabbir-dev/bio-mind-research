@@ -42,6 +42,7 @@ class StructuredReport(BaseModel):
     species_identification: dict[str, Any] | None = None
     species_panel_result: dict[str, Any] | None = None
     protein_analysis: dict[str, Any] | None = None
+    blood_group_detection: dict[str, Any] | None = None
     variant_details: list[dict[str, Any]] = Field(default_factory=list)
     verification_checks: list[dict[str, Any]] = Field(default_factory=list)
     executive_metrics: dict[str, Any] | None = None
@@ -68,6 +69,7 @@ class BioMindState(TypedDict, total=False):
     genome_assembly: str | None
     sequence_analysis: dict[str, Any] | None
     comparison_analysis: dict[str, Any] | None
+    blood_group_detection: dict[str, Any] | None
     variant_annotations: list[dict[str, Any]]
     research_subquestions: list[str]
     literature_candidates: list[dict[str, Any]]
@@ -103,6 +105,7 @@ def make_initial_state(research_id: str, raw_request: dict[str, Any]) -> BioMind
         genome_assembly=None,
         sequence_analysis=None,
         comparison_analysis=None,
+        blood_group_detection=None,
         variant_annotations=[],
         research_subquestions=[],
         literature_candidates=[],

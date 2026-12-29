@@ -60,6 +60,23 @@ function buildRows(envelope: ReportEnvelope): Array<Array<string | number | bool
     "",
   ]);
 
+  if (report.blood_group_detection) {
+    const bg = report.blood_group_detection;
+    rows.push([
+      ...common,
+      "Blood Group Detection",
+      1,
+      `Status=${bg.status} | Confidence=${bg.confidence_level} | ABO=${bg.abo_call} | RhD=${bg.rhd_call} | Summary=${bg.summary}`,
+      bg.method,
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ]);
+  }
+
   report.database_annotated_facts.forEach((item, idx) => {
     rows.push([...common, "Database-Verified Facts", idx + 1, item, "", "", "", "", "", "", ""]);
   });
@@ -160,6 +177,50 @@ export function buildReportMarkdown(envelope: ReportEnvelope): string {
     }
     lines.push("");
   };
+
+  if (report.blood_group_detection) {
+    const bg = report.blood_group_detection;
+    lines.push("## Blood Group Detection (Common Detail — ABO / RhD)");
+    lines.push(`- **Status:** ${bg.status} (confidence: ${bg.confidence_level})`);
+    lines.push(`- **ABO system:** ${bg.abo_call}`);
+    lines.push(`- **RhD system:** ${bg.rhd_call}`);
+    lines.push(`- **Summary:** ${bg.summary}`);
+    lines.push(`- **Markers checked (${bg.markers_checked_count}):** ${bg.markers_checked.join(", ")}`);
+    if (bg.isbt_genes_detected.length > 0) {
+      lines.push(
+        `- **ISBT genes:** ${bg.isbt_genes_detected.map((g) => `${g.gene} (${g.system})`).join(", ")}`,
+      );
+    }
+    if (bg.ref_vs_alt_comparison) {
+      lines.push(
+        `- **Combined REF → ALT:** ${bg.ref_vs_alt_comparison.ref_abo_signal} → ${bg.ref_vs_alt_comparison.alt_abo_signal}`,
+      );
+    }
+    if (bg.sequence_results.length > 0) {
+      lines.push("");
+      lines.push("| Sequence | Status | ABO Signal | RhD Signal | Markers |");
+      lines.push("| --- | --- | --- | --- | --- |");
+      for (const sr of bg.sequence_results) {
+        lines.push(
+          `| ${sr.label} | ${sr.status} | ${sr.abo_call} | ${sr.rhd_call} | ${sr.matched_rsids.join(", ") || "—"} |`,
+        );
+      }
+    }
+    if (bg.matched_markers.length > 0) {
+      lines.push("");
+      lines.push("| Marker | Gene | Match | Observed (+/tx) | Interpretation |");
+      lines.push("| --- | --- | --- | --- | --- |");
+      for (const m of bg.matched_markers) {
+        const obs = m.observed_plus_allele
+          ? `${m.observed_plus_allele}/${m.observed_transcript_allele ?? "—"}`
+          : "—";
+        lines.push(
+          `| ${m.rsid} | ${m.gene} (${m.exon}) | ${m.matched_via} | ${obs} | ${m.interpretation} |`,
+        );
+      }
+    }
+    lines.push("");
+  }
 
   if (report.species_panel_result) {
     const spn = report.species_panel_result;

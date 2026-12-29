@@ -101,6 +101,7 @@ export interface CompareSequenceDetail {
   contains_unknown_bases: boolean;
   blast_result?: CompareBlastResult | null;
   species_identification?: SpeciesIdentification | null;
+  blood_group_detection?: BloodGroupSeqResult | null;
   embedding_summary?: {
     model_id: string;
     model_revision: string;
@@ -540,6 +541,72 @@ export interface ExecutiveMetrics {
   checks_passed?: number;
   checks_total?: number;
   genome_assembly?: string | null;
+  blood_group_status?: string | null;
+  blood_group_abo_call?: string | null;
+}
+
+export interface BloodGroupMarkerMatch {
+  rsid: string;
+  gene: string;
+  system: string;
+  exon: string;
+  cdna_label: string;
+  protein_effect: string;
+  source_mode: string;
+  matched_via: string;
+  strand_matched: string | null;
+  position_in_sequence: string | null;
+  observed_plus_allele: string | null;
+  observed_transcript_allele: string | null;
+  allele_tag: string;
+  interpretation: string;
+  is_proxy_only: boolean;
+  source_url: string;
+  sequence_label?: string;
+}
+
+export interface BloodGroupIsbtGene {
+  gene: string;
+  system: string;
+  description: string;
+  source: string;
+}
+
+export interface BloodGroupSeqResult {
+  index: number;
+  label: string;
+  status: "marker_detected" | "locus_matched" | "gene_context_only" | "not_detected";
+  confidence_level: "moderate" | "low" | "insufficient_evidence";
+  abo_call: string;
+  rhd_call: string;
+  matched_rsids: string[];
+  isbt_genes: string[];
+  summary: string;
+}
+
+export interface BloodGroupDetection {
+  input_type: InputMode;
+  status: "marker_detected" | "locus_matched" | "gene_context_only" | "not_detected";
+  confidence_level: "moderate" | "low" | "insufficient_evidence";
+  abo_call: string;
+  rhd_call: string;
+  summary: string;
+  markers_checked_count: number;
+  markers_checked: string[];
+  matched_markers: BloodGroupMarkerMatch[];
+  isbt_genes_detected: BloodGroupIsbtGene[];
+  ref_vs_alt_comparison: {
+    ref_abo_signal: string;
+    alt_abo_signal: string;
+    ref_status: string;
+    alt_status: string;
+    changed_markers: Array<{ rsid: string; ref_tag: string | null; alt_tag: string | null }>;
+    changes_blood_group_signal: boolean;
+  } | null;
+  sequence_results: BloodGroupSeqResult[];
+  comparison_summary: string | null;
+  limitations: string[];
+  method: string;
 }
 
 export interface SpeciesPanelMatch {
@@ -622,6 +689,7 @@ export interface StructuredReport {
   species_identification?: SpeciesIdentification | null;
   species_panel_result?: SpeciesPanelResult | null;
   protein_analysis?: ProteinAnalysis | null;
+  blood_group_detection?: BloodGroupDetection | null;
   variant_details?: VariantDetail[];
   verification_checks?: VerificationCheckItem[];
   executive_metrics?: ExecutiveMetrics | null;

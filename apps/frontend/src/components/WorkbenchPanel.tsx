@@ -1071,8 +1071,9 @@ export function WorkbenchPanel(props: WorkbenchPanelProps) {
                 <div className="rounded-xl border border-line-subtle bg-surface-subtle p-3 font-mono text-[0.68rem] leading-relaxed text-ink-secondary">
                   1. Validate input &amp; assembly<br />
                   2. Annotate DB &amp; run DNABERT-2<br />
-                  3. Hybrid pgvector + FTS + RRF<br />
-                  4. Rerank &amp; Qwen3 synthesis
+                  3. Detect ABO / RhD blood group<br />
+                  4. Hybrid pgvector + FTS + RRF<br />
+                  5. Rerank &amp; Qwen3 synthesis
                 </div>
               </div>
             ) : (

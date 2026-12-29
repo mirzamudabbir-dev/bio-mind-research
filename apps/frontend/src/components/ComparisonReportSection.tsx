@@ -304,6 +304,7 @@ export function ComparisonReportSection({ data }: { data: ComparisonData }) {
                 <th className="py-2.5 pr-3 text-right">GC%</th>
                 <th className="py-2.5 pr-3">Base Counts (A/C/G/T/N)</th>
                 <th className="py-2.5 pr-3">SHA-256</th>
+                <th className="py-2.5 pr-3">Blood Group</th>
                 <th className="py-2.5 pr-3">NCBI BLASTn Match</th>
               </tr>
             </thead>
@@ -323,6 +324,22 @@ export function ComparisonReportSection({ data }: { data: ComparisonData }) {
                     </td>
                     <td className="py-2.5 pr-3 font-mono text-[0.68rem] text-ink-muted">
                       {seq.checksum_sha256.slice(0, 12)}
+                    </td>
+                    <td className="max-w-[14rem] py-2.5 pr-3 text-[0.7rem]">
+                      {seq.blood_group_detection ? (
+                        <div>
+                          <div className="font-medium text-ink">
+                            {seq.blood_group_detection.abo_call}
+                          </div>
+                          <div className="font-mono text-[0.62rem] text-ink-muted">
+                            {seq.blood_group_detection.matched_rsids.length > 0
+                              ? seq.blood_group_detection.matched_rsids.join(", ")
+                              : seq.blood_group_detection.status.replace(/_/g, " ")}
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-ink-muted">—</span>
+                      )}
                     </td>
                     <td className="max-w-[18rem] py-2.5 pr-3">
                       {seq.species_identification && seq.species_identification.detected_name ? (

@@ -6,6 +6,7 @@ import {
   type VerificationCheckItem,
 } from "../api";
 import { ComparisonReportSection } from "./ComparisonReportSection";
+import { BloodGroupCard } from "./report/BloodGroupCard";
 import { DatabaseEvidenceSection } from "./report/DatabaseEvidenceSection";
 import { ModelInsightsSection } from "./report/ModelInsightsSection";
 import { ProteinFunctionCard } from "./report/ProteinFunctionCard";
@@ -226,6 +227,7 @@ export function ReportView({ envelope }: ReportViewProps) {
 
   const jumpLinks = [
     { id: "sec-summary", label: "Summary", show: true },
+    { id: "sec-blood-group", label: "Blood Group", show: true },
     { id: "sec-species", label: "Species ID", show: Boolean(report.species_identification) },
     { id: "sec-protein", label: "Protein & Panel", show: Boolean(report.protein_analysis || report.species_panel_result) },
     { id: "sec-models", label: "AI Models", show: hasModels },
@@ -404,6 +406,9 @@ export function ReportView({ envelope }: ReportViewProps) {
           {report.interpretation}
         </p>
       </section>
+
+      {/* Common Detail Across Every Mode: ABO / RhD Blood Group Detection */}
+      <BloodGroupCard data={report.blood_group_detection} />
 
       {/* Multi-sequence Comparison (preserved intact) */}
       {report.comparison_data && (

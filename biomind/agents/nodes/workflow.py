@@ -20,6 +20,10 @@ from pydantic import ValidationError
 from biomind.agents.state import BioMindState, StructuredReport, VerificationCheck
 from biomind.bioinformatics.alignment.compare import compare_dna_sequences
 from biomind.bioinformatics.alignment.taxonomy import identify_species
+from biomind.bioinformatics.blood_group import (
+    detect_blood_group,
+    detect_blood_group_for_comparison,
+)
 from biomind.bioinformatics.errors import ExternalServiceError
 from biomind.bioinformatics.sequence.features import analyze_dna_sequence
 from biomind.models.dna.interpret import (
@@ -1394,12 +1398,70 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
                 }
             )
 
+        # Common detail across ALL 4 modes: deterministic ABO/RhD & ISBT blood group detection.
+        input_type = str(state.get("input_type") or "sequence")
+        blood_group_result: dict[str, Any]
+        updated_comp_analysis = comp_analysis
+        if input_type == "compare" and comp_analysis:
+            comp_raw_by_idx = {
+                idx: str(item.get("normalized_sequence") or item.get("sequence") or "")
+                for idx, item in enumerate(state.get("comparison_input") or [], start=1)
+            }
+            comp_entries = []
+            for seq_entry in comp_analysis.get("sequences") or []:
+                idx_val = seq_entry.get("index")
+                comp_entries.append(
+                    {
+                        **seq_entry,
+                        "normalized_sequence": comp_raw_by_idx.get(idx_val, ""),
+                    }
+                )
+            blood_group_result, per_seq_bg = detect_blood_group_for_comparison(comp_entries)
+            bg_by_idx = {item.get("index"): item for item in per_seq_bg}
+            updated_comp_analysis = {
+                **comp_analysis,
+                "sequences": [
+                    {**seq_entry, "blood_group_detection": bg_by_idx.get(seq_entry.get("index"))}
+                    for seq_entry in comp_analysis.get("sequences") or []
+                ],
+            }
+        else:
+            seq_input = state.get("sequence_input") or {}
+            cleaned_seq = seq_input.get("normalized_sequence") or seq_input.get("sequence")
+            var_input = state.get("variant_input") or None
+            alt_seq: str | None = None
+            if cleaned_seq and var_input:
+                mapped = _build_mapped_variant_alt_seq(str(cleaned_seq), seq_input, var_input)
+                if mapped:
+                    alt_seq = mapped["alt_sequence"]
+            blood_group_result = detect_blood_group(
+                input_type=input_type,
+                sequence=str(cleaned_seq) if cleaned_seq else None,
+                variant_input=var_input,
+                genome_assembly=state.get("genome_assembly"),
+                variant_annotations=list(state.get("variant_annotations") or []),
+                blast_result=(seq_analysis or {}).get("blast_result"),
+                protein_analysis=(seq_analysis or {}).get("protein_analysis"),
+                alt_sequence=alt_seq,
+            )
+
+        bg_markers = ", ".join(sorted({m["rsid"] for m in blood_group_result.get("matched_markers") or []}))
+        bg_marker_part = f" [markers: {bg_markers}]" if bg_markers else ""
+        computed.append(
+            f"Blood group detection ({blood_group_result['status']}, "
+            f"confidence={blood_group_result['confidence_level']}): "
+            f"ABO={blood_group_result['abo_call']}; RhD={blood_group_result['rhd_call']}"
+            f"{bg_marker_part}. Research-support only; not clinical blood typing."
+        )
+
         return {
             "database_annotated_facts": db_facts,
             "computed_results": computed,
             "literature_supported_findings": lit_findings,
             "citations": citations,
             "biological_findings": db_facts + lit_findings,
+            "blood_group_detection": blood_group_result,
+            "comparison_analysis": updated_comp_analysis,
         }
 
     def evidence_verification(state: BioMindState) -> dict[str, Any]:
@@ -1694,6 +1756,7 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
         if blast_details and blast_details.get("status") == "matched":
             annotated_sources += 1
         passed_checks = sum(1 for c in checks_list if c.get("passed"))
+        bg_det = state.get("blood_group_detection") or {}
         executive_metrics = {
             "sequence_length_bp": seq_prof.get("length_bp") if seq_prof else None,
             "gc_content_pct": seq_prof.get("gc_content_pct") if seq_prof else None,
@@ -1705,6 +1768,8 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
             "checks_passed": passed_checks,
             "checks_total": len(checks_list),
             "genome_assembly": state.get("genome_assembly"),
+            "blood_group_status": bg_det.get("status"),
+            "blood_group_abo_call": bg_det.get("abo_call"),
         }
 
         next_steps = _build_next_steps(
@@ -1813,6 +1878,7 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
             species_identification=seq_analysis.get("species_identification"),
             species_panel_result=seq_analysis.get("species_panel_result"),
             protein_analysis=seq_analysis.get("protein_analysis"),
+            blood_group_detection=state.get("blood_group_detection"),
             variant_details=variant_anns,
             verification_checks=checks_list,
             executive_metrics=executive_metrics,
