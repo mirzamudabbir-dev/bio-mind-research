@@ -2,6 +2,8 @@
 
 from biomind.schemas.inputs import (
     CombinedRequest,
+    CompareRequest,
+    CompareSequenceItem,
     GenomicCoordinateVariant,
     HgvsVariant,
     ResearchRequest,
@@ -15,6 +17,8 @@ from biomind.schemas.inputs import (
 
 __all__ = [
     "CombinedRequest",
+    "CompareRequest",
+    "CompareSequenceItem",
     "GenomicCoordinateVariant",
     "HgvsVariant",
     "ResearchRequest",

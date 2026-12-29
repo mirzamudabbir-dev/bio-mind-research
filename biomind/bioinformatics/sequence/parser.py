@@ -113,3 +113,60 @@ def parse_dna_sequence(
         checksum_sha256=checksum,
         contains_unknown_bases=("N" in normalized),
     )
+
+
+def parse_multi_fasta_sequences(
+    raw_input: str,
+    *,
+    allow_unknown_n: bool = True,
+    min_sequences: int = 2,
+    max_sequences: int = 20,
+) -> list[ParsedSequence]:
+    """Parse a multi-FASTA block containing two or more DNA sequences.
+
+    Each entry must start with a '>' header line. Keeps parse_dna_sequence()
+    strictly single-sequence for non-comparison workflows.
+    """
+    if not isinstance(raw_input, str):
+        raise SequenceValidationError("Multi-FASTA input must be text.")
+
+    lines = [line.strip() for line in raw_input.splitlines() if line.strip()]
+    if not lines:
+        raise SequenceValidationError("Multi-FASTA input cannot be empty.")
+    if not lines[0].startswith(">"):
+        raise SequenceValidationError("Multi-FASTA input must start with a '>' header line.")
+
+    blocks: list[list[str]] = []
+    current: list[str] = []
+    for line in lines:
+        if line.startswith(">"):
+            if current:
+                blocks.append(current)
+            current = [line]
+        else:
+            current.append(line)
+    if current:
+        blocks.append(current)
+
+    if len(blocks) < min_sequences:
+        raise SequenceValidationError(
+            f"Multi-FASTA input must contain at least {min_sequences} sequences (found {len(blocks)})."
+        )
+    if len(blocks) > max_sequences:
+        raise SequenceValidationError(
+            f"Multi-FASTA input supports at most {max_sequences} sequences (found {len(blocks)})."
+        )
+
+    parsed: list[ParsedSequence] = []
+    for idx, block in enumerate(blocks, start=1):
+        try:
+            parsed.append(
+                parse_dna_sequence(
+                    "\n".join(block),
+                    sequence_format="fasta",
+                    allow_unknown_n=allow_unknown_n,
+                )
+            )
+        except SequenceValidationError as error:
+            raise SequenceValidationError(f"Sequence #{idx}: {error}") from error
+    return parsed

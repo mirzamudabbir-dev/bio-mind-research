@@ -43,6 +43,7 @@ export function CommandPalette({
       { id: "act-seq", group: "Quick Start", label: "New DNA Sequence Analysis", hint: "SEQ", action: () => onStartMode("sequence") },
       { id: "act-var", group: "Quick Start", label: "New Genetic Variant Lookup", hint: "VAR", action: () => onStartMode("variant") },
       { id: "act-mix", group: "Quick Start", label: "New Combined Sequence + Variant", hint: "MIX", action: () => onStartMode("combined") },
+      { id: "act-cmp", group: "Quick Start", label: "Compare 2+ DNA Sequences", hint: "CMP", action: () => onStartMode("compare") },
       { id: "act-intro", group: "Experience", label: "Replay DNA Intro Animation", action: onReplayIntro },
     ];
     if (onSignOut) {

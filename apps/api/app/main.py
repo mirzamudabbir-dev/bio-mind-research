@@ -20,11 +20,12 @@ from pydantic import BaseModel, Field, ValidationError
 
 from biomind.auth import AuthenticatedUser, AuthenticationError, SupabaseTokenVerifier
 from biomind.bioinformatics.errors import ExternalServiceError
+from biomind.bioinformatics.sequence import SequenceValidationError, parse_multi_fasta_sequences
 from biomind.env import load_dotenv
 from biomind.models.config import get_model_registry
 from biomind.rag.ingestion.europepmc import EuropePmcAdapter
 from biomind.rag.parsing import SUPPORTED_EXTENSIONS
-from biomind.schemas import ResearchRequestAdapter, SequenceRequest, VariantRequest
+from biomind.schemas import CompareRequest, ResearchRequestAdapter, SequenceRequest, VariantRequest
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB cap per uploaded paper
 
@@ -81,6 +82,15 @@ class StandaloneVariantRequest(BaseModel):
     project_id: int | None = None
 
 
+class StandaloneCompareRequest(BaseModel):
+    sequences: list[dict[str, Any]] | None = None
+    multi_fasta: str | None = None
+    research_question: str = Field(
+        default="Compare these DNA sequences, determine if they are identical, and summarize similarities and differences."
+    )
+    project_id: int | None = None
+
+
 def _extract_request_fields(parsed: Any) -> tuple[str, str, str | None, str | None]:
     input_type = parsed.input_type
     question = parsed.research_question
@@ -92,6 +102,15 @@ def _extract_request_fields(parsed: Any) -> tuple[str, str, str | None, str | No
             question,
             getattr(parsed.variant, "organism", None),
             getattr(parsed.variant, "genome_assembly", None),
+        )
+    if input_type == "compare":
+        organisms = sorted({s.organism for s in parsed.sequences if s.organism})
+        assemblies = sorted({s.genome_assembly for s in parsed.sequences if s.genome_assembly})
+        return (
+            input_type,
+            question,
+            ", ".join(organisms) if organisms else None,
+            assemblies[0] if len(assemblies) == 1 else None,
         )
     return (
         input_type,
@@ -855,6 +874,89 @@ def create_app(
         if queue_publisher is not None:
             queue_publisher(
                 {"job_id": created.job_id, "research_id": created.research_id, "job_type": "research", "input_type": "sequence"}
+            )
+            published = True
+        return JobAcceptedResponse(
+            research_id=created.research_id,
+            job_id=created.job_id,
+            status=created.status,
+            queue_published=published,
+            project_id=body.project_id,
+        )
+
+    @app.post(
+        "/api/v1/sequences/compare",
+        response_model=JobAcceptedResponse,
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    def compare_sequences(
+        body: StandaloneCompareRequest,
+        authorization: str | None = Header(default=None),
+    ) -> JobAcceptedResponse:
+        user = _require_user(authorization)
+        if body.project_id is not None and user is not None and workspace_store is not None:
+            role = workspace_store.get_user_project_role(project_id=body.project_id, user_id=user.user_id)
+            if role not in {"owner", "editor"}:
+                raise HTTPException(status_code=403, detail="Only project owners or editors can submit runs.")
+
+        seq_items: list[dict[str, Any]]
+        if body.multi_fasta and body.multi_fasta.strip():
+            try:
+                parsed_fasta = parse_multi_fasta_sequences(body.multi_fasta)
+            except SequenceValidationError as error:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=str(error),
+                ) from error
+            seq_items = [
+                {
+                    "label": entry.header[:60] if entry.header else f"Sequence {idx}",
+                    "sequence": entry.original_input,
+                    "sequence_format": "fasta",
+                }
+                for idx, entry in enumerate(parsed_fasta, start=1)
+            ]
+        elif body.sequences:
+            seq_items = list(body.sequences)
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Provide either 'sequences' (2 or more items) or 'multi_fasta'.",
+            )
+
+        payload = {
+            "input_type": "compare",
+            "sequences": seq_items,
+            "research_question": body.research_question,
+        }
+        try:
+            parsed = CompareRequest.model_validate(payload)
+        except ValidationError as error:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=error.errors(include_url=False),
+            ) from error
+        if job_store is None:
+            raise HTTPException(status_code=503, detail="Database job store is not configured.")
+        input_type, question, organism, assembly = _extract_request_fields(parsed)
+        created = job_store.create_research_job(
+            input_type=input_type,
+            research_question=question,
+            request_payload=payload,
+            organism=organism,
+            genome_assembly=assembly,
+            user_id=user.user_id if user else None,
+            project_id=body.project_id,
+        )
+        published = False
+        if queue_publisher is not None:
+            queue_publisher(
+                {
+                    "job_id": created.job_id,
+                    "research_id": created.research_id,
+                    "job_type": "research",
+                    "input_type": input_type,
+                }
             )
             published = True
         return JobAcceptedResponse(

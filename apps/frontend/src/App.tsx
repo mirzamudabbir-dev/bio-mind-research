@@ -30,7 +30,7 @@ import { KnowledgeBasePanel } from "./components/KnowledgeBasePanel";
 import { OverviewDashboard } from "./components/OverviewDashboard";
 import { ProjectsPanel } from "./components/ProjectsPanel";
 import { ReportView } from "./components/ReportView";
-import { WorkbenchPanel } from "./components/WorkbenchPanel";
+import { WorkbenchPanel, type CompareSeqDraft } from "./components/WorkbenchPanel";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import type { NavPage } from "./types";
 
@@ -122,6 +122,10 @@ function WorkspaceShell({
   const [position, setPosition] = useState("");
   const [refAllele, setRefAllele] = useState("");
   const [altAllele, setAltAllele] = useState("");
+  const [compareSequences, setCompareSequences] = useState<CompareSeqDraft[]>([
+    { id: "cmp-1", label: "Sequence 1", organism: "", sequence: "" },
+    { id: "cmp-2", label: "Sequence 2", organism: "", sequence: "" },
+  ]);
 
   // Validation & submission state
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -277,6 +281,18 @@ function WorkspaceShell({
       setSeqFormat((p.sequence_format as "raw" | "fasta" | "auto") || "auto");
       setSeqOrganism(String(p.organism ?? ""));
       setSeqAssembly(String(p.genome_assembly ?? ""));
+    } else if (nextMode === "compare" && Array.isArray(p.sequences)) {
+      const items = p.sequences as Array<Record<string, unknown>>;
+      if (items.length >= 2) {
+        setCompareSequences(
+          items.map((item, idx) => ({
+            id: `reuse-${Date.now()}-${idx}`,
+            label: String(item.label ?? `Sequence ${idx + 1}`),
+            organism: String(item.organism ?? ""),
+            sequence: String(item.sequence ?? ""),
+          })),
+        );
+      }
     } else if (nextMode === "combined" && p.sequence && typeof p.sequence === "object") {
       const s = p.sequence as Record<string, unknown>;
       setSequence(String(s.sequence ?? ""));
@@ -311,7 +327,7 @@ function WorkspaceShell({
     setAnnouncement("Inputs loaded from saved research. Edit and click Run Research Analysis.");
   };
 
-  const handleApplySamplePreset = (preset: "fasta" | "rsid" | "genomic") => {
+  const handleApplySamplePreset = (preset: "fasta" | "rsid" | "genomic" | "compare") => {
     setErrors({});
     setSubmitError(null);
     if (preset === "fasta") {
@@ -321,6 +337,31 @@ function WorkspaceShell({
       setSeqOrganism("Homo sapiens");
       setSeqAssembly("GRCh38");
       setQuestion("Summarize published evidence and computed sequence properties for this sample DNA region.");
+    } else if (preset === "compare") {
+      setMode("compare");
+      setCompareSequences([
+        {
+          id: "sample-cmp-1",
+          label: "Human TP53 exon fragment",
+          organism: "Homo sapiens",
+          sequence: ">human_tp53_frag\nATGGAGGAGCCGCAGTCAGATCCTAGCGTCGAGCCCCCTCTGAGTCAGGAAACATTTTCA",
+        },
+        {
+          id: "sample-cmp-2",
+          label: "Variant / Altered fragment",
+          organism: "Homo sapiens",
+          sequence: ">altered_tp53_frag\nATGGAGGAGCCGCAGTCAGATCCTAGCGTTGAGCCCCCTCTGAGTCAGGAAACTTTTTCA",
+        },
+        {
+          id: "sample-cmp-3",
+          label: "Exact Human duplicate",
+          organism: "Homo sapiens",
+          sequence: ">human_tp53_dup\nATGGAGGAGCCGCAGTCAGATCCTAGCGTCGAGCCCCCTCTGAGTCAGGAAACATTTTCA",
+        },
+      ]);
+      setQuestion(
+        "Compare these DNA sequences, determine which are identical, and summarize their similarities and differences.",
+      );
     } else if (preset === "rsid") {
       setMode("variant");
       setVariantFormat("rsid");
@@ -369,6 +410,16 @@ function WorkspaceShell({
     if (!question.trim()) next.question = "Please enter a research question.";
     if (needsSequence && !sequence.trim()) {
       next.sequence = "Please paste DNA letters or upload a FASTA file.";
+    }
+    if (mode === "compare") {
+      if (compareSequences.length < 2) {
+        next.compare = "Add at least 2 DNA sequences to compare.";
+      } else {
+        const emptyIdx = compareSequences.findIndex((s) => !s.sequence.trim());
+        if (emptyIdx !== -1) {
+          next.compare = `DNA #${emptyIdx + 1} is empty. Paste DNA letters or remove the extra card.`;
+        }
+      }
     }
     if (needsVariant) {
       if (variantFormat === "rsid" && !/^rs[1-9][0-9]*$/i.test(rsid.trim())) {
@@ -446,6 +497,17 @@ function WorkspaceShell({
       payload = {
         input_type: "variant",
         variant: buildVariantPayload(),
+        research_question: question.trim(),
+      };
+    } else if (mode === "compare") {
+      payload = {
+        input_type: "compare",
+        sequences: compareSequences.map((item, idx) => ({
+          label: item.label.trim() || `Sequence ${idx + 1}`,
+          sequence: item.sequence,
+          sequence_format: "auto",
+          organism: item.organism.trim() || null,
+        })),
         research_question: question.trim(),
       };
     } else {
@@ -741,6 +803,8 @@ function WorkspaceShell({
             }
           }}
           onApplySamplePreset={handleApplySamplePreset}
+          compareSequences={compareSequences}
+          onCompareSequencesChange={setCompareSequences}
         />
       )}
     </AppShell>

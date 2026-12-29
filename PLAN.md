@@ -15,7 +15,7 @@ A plain-language roadmap mapping what is **done**, what is **left**, what is **a
 - **API (CPU, scale-to-0):** https://mirzamudabbir-dev--biomind-app-api.us-east.modal.run *(Modal.com)*
 - **AI worker (L4 GPU, scale-to-0):** Modal `biomind-app` → `run_gpu_worker_drain` *(24 GB VRAM: `Qwen3-4B` + `NT-500M` + `DNABERT-2-117M` + `BGE-small` + `BGE-reranker` + optional `AlphaGenome` API; wakes on demand, exits back to \$0/sec idle, max 2 containers)*
 - **Model cache:** Modal Volume `biomind-model-cache` *(~13 GB, ~\$1.17/month; also keeps `Qwen3-0.6B` cached as baseline)*
-- **Database & Auth:** Supabase PostgreSQL 17 + `pgvector` + FTS + Auth *(25 tables, all RLS-enabled, 0 unindexed FKs, 417 indexed chunks)*
+- **Database & Auth:** Supabase PostgreSQL 17 + `pgvector` + FTS + Auth *(25 tables, all RLS-enabled, 0 unindexed FKs, 417 indexed chunks, migrations `0001`–`0006`)*
 - **Storage & Queue:** Cloudflare R2 (`biomind-docs`) + Cloudflare Queues (`research-jobs` + DLQ)
 - **GitHub:** https://github.com/mirzamudabbir-dev/bio-mind-research *(branch: `main`)*
 - **Removed / forbidden:** **No Redis. No Celery.**
@@ -42,7 +42,8 @@ A plain-language roadmap mapping what is **done**, what is **left**, what is **a
 - [x] **Database security hardening (`0005`):** RLS enabled on LangGraph checkpoint tables; RPC execute revoked on sign-up trigger function.
 - [x] **Low-RAM 8 GB laptop mode (`BIOMIND_LOW_RAM=true`):** Validated 5/5 multi-query benchmark on M1 Air (unload + cache clear after each model call).
 - [x] **Cloud deployment:** Cloudflare Pages (`biomind-lab.pages.dev`), Cloudflare Worker (`biomind-edge-gateway` with Auth forwarding, CORS, and double-queue guard), and Modal.com scale-to-0 CPU API + T4 GPU worker with pre-cached models.
-- [x] **Automated tests:** 82 unit tests passing + 4 slow model smoke tests passing + clean frontend build.
+- [x] **Multi-sequence DNA comparison mode (`compare`):** Compare 2–20 DNA sequences (raw/FASTA cards or multi-FASTA import) with SHA-256 exact/duplicate grouping, reverse-complement detection, deterministic Needleman–Wunsch global alignment (with bounded DP fallback), per-sequence stats (length, GC%/AT%, base counts, deduplicated NCBI BLASTn), optional deduplicated `DNABERT-2` cosine similarity, N×N identity matrix, aligned diff viewer, combined LangGraph dossier, `POST /api/v1/sequences/compare`, migration `0006_comparison_mode.sql`, and Markdown export.
+- [x] **Automated tests:** 109 unit tests passing + 4 slow model smoke tests passing + clean frontend build.
 
 ---
 
@@ -75,6 +76,7 @@ BioMind is **already MVP-complete** for a live demo, major project submission, o
   - [ ] Dedicated **GTEx** adapter (tissue-specific gene expression).
 - [x] **Standalone API endpoints (Section 10 of Build Guide — Tier 2 #3):**
   - [x] `POST /api/v1/sequences/analyze` & `GET /api/v1/sequences/{analysis_id}`
+  - [x] `POST /api/v1/sequences/compare` (multi-sequence / multi-FASTA comparison)
   - [x] `POST /api/v1/variants/annotate` & `GET /api/v1/variants/{identifier}`
   - [x] `GET /api/v1/files/{file_id}` (metadata + 5-min signed R2 URL; `POST /api/v1/files/upload-url` stays `501` in favor of direct upload)
 - [x] **Live literature search on Modal (Tier 2 #2):** `GET /api/v1/literature/search` delegates to scale-to-0 CPU function `search_literature_remote` (uses cached `BGE-small` + `BGE-reranker` FP32 on CPU, \$0 idle, zero GPU billing) with full UI search panel in **Knowledge Base**.
@@ -86,7 +88,7 @@ BioMind is **already MVP-complete** for a live demo, major project submission, o
 - [x] **Delete/remove & R2 report archiving (Tier 1 #3):** Delete personal/project documents (Postgres + Cloudflare R2 cleanup; shared starter PDFs protected), owner can remove non-owner teammates/invites, and finished reports archive automatically to Cloudflare R2 (`report_r2_key`) with 5-minute signed download URLs.
 - **Storage & DB polish:**
   - `model_predictions` table (only needed once fine-tuned prediction heads exist).
-  - SQLAlchemy 2 + Alembic (optional — current raw SQL `migrations/0001`–`0005` with `psycopg` already works cleanly).
+  - SQLAlchemy 2 + Alembic (optional — current raw SQL `migrations/0001`–`0006` with `psycopg` already works cleanly).
 - [x] **Expanded RAG benchmark & live citation check (Tier 1 #4):** 18-question benchmark grounded in all 4 live PDFs (`paper1.pdf`, `paper2.pdf`, `paper3.pdf`, `Genomic_Data_101.pdf` + 2 out-of-corpus trick questions). Live comparison (`docs/benchmarks/rag_eval_baseline.json`): Hybrid RRF Recall@5 `1.0000`, MRR `0.9062 → 0.9375` (`+0.0313` w/ reranker), nDCG@5 `0.9308 → 0.9539` (`+0.0231`), out-of-corpus rerank scores `-8.73` & `-9.46` (2/2 flagged below `0.0`), Qwen bracket citations `1.0000` (0 fabricated across 3 checked queries).
 - **Deeper Phase 7 evaluation & observability:**
   - Modal T4 benchmark logging cold start, queue wait, API latency, GPU VRAM, and error rate across repeated/long queries.

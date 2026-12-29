@@ -161,6 +161,38 @@ export function buildReportMarkdown(envelope: ReportEnvelope): string {
     lines.push("");
   };
 
+  if (report.comparison_data) {
+    const cd = report.comparison_data;
+    lines.push("## DNA Comparison Summary");
+    lines.push(`- **Verdict:** ${cd.summary_verdict}`);
+    lines.push(`- **Sequences compared:** ${cd.sequence_count} (${cd.distinct_sequence_count} unique)`);
+    lines.push(`- **Length range:** ${cd.length_min}–${cd.length_max} bp`);
+    lines.push(`- **GC% range:** ${cd.gc_min_pct}%–${cd.gc_max_pct}%`);
+    if (cd.shared_kmer_jaccard_pct !== null) {
+      lines.push(`- **Shared k-mer Jaccard:** ${cd.shared_kmer_jaccard_pct}%`);
+    }
+    lines.push("");
+    lines.push("### Individual DNA Details");
+    lines.push("| Label | Organism | Length (bp) | GC% | A/C/G/T/N | SHA-256 |");
+    lines.push("| --- | --- | ---: | ---: | --- | --- |");
+    for (const s of cd.sequences) {
+      const bc = s.base_counts || {};
+      lines.push(
+        `| ${s.label} | ${s.organism ?? "—"} | ${s.length} | ${s.gc_content_pct} | ${bc.A ?? 0}/${bc.C ?? 0}/${bc.G ?? 0}/${bc.T ?? 0}/${bc.N ?? 0} | ${s.checksum_sha256.slice(0, 12)} |`,
+      );
+    }
+    lines.push("");
+    lines.push("### Pairwise Comparisons");
+    lines.push("| Pair | Method | Identity% | Matches | Mismatches | Gaps | 9-mer Overlap% |");
+    lines.push("| --- | --- | ---: | ---: | ---: | ---: | ---: |");
+    for (const p of cd.pairwise) {
+      lines.push(
+        `| ${p.label_a} vs ${p.label_b} | ${p.alignment_method} | ${p.identity_pct} | ${p.matches} | ${p.mismatches} | ${p.gaps} | ${p.kmer_jaccard_pct} |`,
+      );
+    }
+    lines.push("");
+  }
+
   appendList(
     "Database-Verified Facts",
     report.database_annotated_facts,
@@ -171,6 +203,69 @@ export function buildReportMarkdown(envelope: ReportEnvelope): string {
     report.computed_results,
     "No computational DNA model results were generated.",
   );
+
+  if (report.model_insights?.dnabert2 || report.model_insights?.nucleotide_transformer) {
+    lines.push("## Translated DNA Model Insights");
+    const d = report.model_insights.dnabert2;
+    if (d) {
+      lines.push(`### DNABERT-2 (${d.embedding_dim}-dim)`);
+      if (d.headline) lines.push(`- **Headline:** ${d.headline}`);
+      if (d.bp_per_token !== null && d.bp_per_token !== undefined) {
+        lines.push(`- **BPE Compression:** ${d.bp_per_token.toFixed(2)} bp/token (${d.tokenization_label ?? "—"})`);
+      }
+      if (d.embedding_stats) {
+        lines.push(
+          `- **Signal Telemetry:** L2=${d.embedding_stats.l2_norm}, active_dims=${d.embedding_stats.active_dims_pct}%, top10_energy=${d.embedding_stats.top_10_energy_pct}% (${d.embedding_stats.signal_shape})`,
+        );
+      }
+      if (d.variant_perturbation) {
+        const vp = d.variant_perturbation;
+        lines.push(
+          `- **REF→ALT Shift (${vp.ref_base}>${vp.alt_base}):** ${vp.shift_tier} (cos_dist=${vp.cosine_distance.toFixed(5)}, rel_L2=${vp.relative_l2_pct.toFixed(1)}%)`,
+        );
+      }
+      lines.push("");
+    }
+    const nt = report.model_insights.nucleotide_transformer;
+    if (nt) {
+      lines.push(`### Nucleotide Transformer v2 500M (${nt.embedding_dim}-dim)`);
+      if (nt.headline) lines.push(`- **Headline:** ${nt.headline}`);
+      if (nt.context_coverage_pct !== null && nt.context_coverage_pct !== undefined) {
+        lines.push(`- **6-mer Coverage:** ${nt.context_coverage_pct.toFixed(1)}% (${nt.token_count ?? "—"} tokens)`);
+      }
+      if (nt.masked_lm_signal) {
+        const ms = nt.masked_lm_signal;
+        lines.push(
+          `- **Masked-LM ΔLLR (${ms.ref_base}>${ms.alt_base}):** ${ms.llr_alt_minus_ref >= 0 ? "+" : ""}${ms.llr_alt_minus_ref.toFixed(3)} (${ms.constraint_tier})`,
+        );
+      }
+      if (nt.variant_perturbation) {
+        const vp = nt.variant_perturbation;
+        lines.push(
+          `- **REF→ALT Shift (${vp.ref_base}>${vp.alt_base}):** ${vp.shift_tier} (cos_dist=${vp.cosine_distance.toFixed(5)}, rel_L2=${vp.relative_l2_pct.toFixed(1)}%)`,
+        );
+      }
+      lines.push("");
+    }
+  }
+
+  if (report.sequence_profile) {
+    const sp = report.sequence_profile;
+    lines.push("## DNA Sequence Intelligence");
+    lines.push(`- **Length:** ${sp.length_bp} bp`);
+    lines.push(`- **GC / AT:** ${sp.gc_content_pct}% / ${sp.at_content_pct}% (GC skew ${sp.gc_skew})`);
+    lines.push(`- **CpG O/E:** ${sp.cpg_obs_exp_ratio} (${sp.cpg_count} sites${sp.cpg_island_like ? ", CpG-island-like" : ""})`);
+    lines.push(`- **Shannon Entropy:** ${sp.shannon_entropy_bits} bits (${sp.complexity_tier})`);
+    if (sp.estimated_tm_c !== null) {
+      lines.push(`- **Estimated Tm:** ${sp.estimated_tm_c} °C (${sp.tm_method})`);
+    }
+    if (sp.orfs.length > 0) {
+      const top = sp.orfs[0];
+      lines.push(`- **Longest ORF:** frame ${top.frame} (${top.start_pos}–${top.end_pos}, ${top.length_bp} bp / ${top.length_aa} aa)`);
+    }
+    lines.push("");
+  }
+
   appendList(
     "Literature Evidence",
     report.literature_supported_findings,
@@ -203,6 +298,14 @@ export function buildReportMarkdown(envelope: ReportEnvelope): string {
     report.uncertainty_and_limitations,
     "No additional warnings were recorded.",
   );
+
+  if (report.next_steps && report.next_steps.length > 0) {
+    appendList(
+      "Recommended Next Research Steps",
+      report.next_steps,
+      "None.",
+    );
+  }
 
   lines.push("---");
   lines.push(`**Research use only:** ${report.disclaimer}`);

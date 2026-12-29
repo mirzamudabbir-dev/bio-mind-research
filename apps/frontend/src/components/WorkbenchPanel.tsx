@@ -13,7 +13,43 @@ const MODES: Array<{ id: InputMode; label: string; help: string; code: string }>
   { id: "sequence", label: "DNA Sequence", help: "Plain letters or FASTA text", code: "SEQ" },
   { id: "variant", label: "Genetic Change", help: "rsID, HGVS text, or map position", code: "VAR" },
   { id: "combined", label: "Both Combined", help: "Check a DNA snippet and change together", code: "MIX" },
+  { id: "compare", label: "Compare DNA", help: "Compare 2+ DNA sequences side by side", code: "CMP" },
 ];
+
+export interface CompareSeqDraft {
+  id: string;
+  label: string;
+  organism: string;
+  sequence: string;
+}
+
+function splitMultiFasta(raw: string): CompareSeqDraft[] {
+  const lines = raw.split(/\r?\n/);
+  const blocks: Array<{ header: string; body: string[] }> = [];
+  let current: { header: string; body: string[] } | null = null;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (trimmed.startsWith(">")) {
+      if (current) blocks.push(current);
+      current = { header: trimmed.slice(1).trim(), body: [] };
+    } else if (current) {
+      current.body.push(trimmed);
+    } else {
+      current = { header: "", body: [trimmed] };
+    }
+  }
+  if (current) blocks.push(current);
+  return blocks
+    .filter((b) => b.body.length > 0)
+    .slice(0, 20)
+    .map((b, i) => ({
+      id: `mf-${Date.now()}-${i}`,
+      label: b.header ? b.header.slice(0, 48) : `Sequence ${i + 1}`,
+      organism: "",
+      sequence: b.header ? `>${b.header}\n${b.body.join("\n")}` : b.body.join("\n"),
+    }));
+}
 
 const VARIANT_FORMATS: Array<{ id: VariantFormat; label: string }> = [
   { id: "rsid", label: "Database ID (rsID)" },
@@ -73,7 +109,9 @@ export interface WorkbenchPanelProps {
   report: ReportEnvelope | null;
   onCancelJob: () => void;
   onOpenFullReport: () => void;
-  onApplySamplePreset: (preset: "fasta" | "rsid" | "genomic") => void;
+  onApplySamplePreset: (preset: "fasta" | "rsid" | "genomic" | "compare") => void;
+  compareSequences: CompareSeqDraft[];
+  onCompareSequencesChange: (items: CompareSeqDraft[]) => void;
 }
 
 const ERROR_FIELD_ANCHOR: Record<string, string> = {
@@ -132,8 +170,50 @@ export function WorkbenchPanel(props: WorkbenchPanelProps) {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const needsSequence = props.mode === "sequence" || props.mode === "combined";
   const needsVariant = props.mode === "variant" || props.mode === "combined";
+  const isCompare = props.mode === "compare";
 
   const seqStats = useMemo(() => analyzeSequence(props.sequence), [props.sequence]);
+  const compareTelemetry = useMemo(() => {
+    const stats = props.compareSequences.map((item) => analyzeSequence(item.sequence));
+    const nonEmpty = stats.filter((s) => s.total > 0);
+    const totalBp = nonEmpty.reduce((acc, s) => acc + s.total, 0);
+    const invalidCount = stats.filter((s) => s.invalid > 0).length;
+    const lengths = nonEmpty.map((s) => s.total);
+    const equalLen = lengths.length >= 2 && new Set(lengths).size === 1;
+    return { stats, count: props.compareSequences.length, filled: nonEmpty.length, totalBp, invalidCount, equalLen };
+  }, [props.compareSequences]);
+
+  const handleMultiFastaFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const parsed = splitMultiFasta(await file.text());
+    if (parsed.length >= 2) {
+      props.onCompareSequencesChange(parsed);
+      props.onClearError("compare");
+    }
+    event.target.value = "";
+  };
+
+  const updateCompareItem = (id: string, patch: Partial<CompareSeqDraft>) => {
+    props.onCompareSequencesChange(
+      props.compareSequences.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+    );
+    props.onClearError("compare");
+  };
+
+  const addCompareItem = () => {
+    if (props.compareSequences.length >= 20) return;
+    const nextNum = props.compareSequences.length + 1;
+    props.onCompareSequencesChange([
+      ...props.compareSequences,
+      { id: `cmp-${Date.now()}-${nextNum}`, label: `Sequence ${nextNum}`, organism: "", sequence: "" },
+    ]);
+  };
+
+  const removeCompareItem = (id: string) => {
+    if (props.compareSequences.length <= 2) return;
+    props.onCompareSequencesChange(props.compareSequences.filter((item) => item.id !== id));
+  };
 
   const handleTabKeyDown = (event: React.KeyboardEvent, idx: number) => {
     let nextIdx: number | null = null;
@@ -199,7 +279,7 @@ export function WorkbenchPanel(props: WorkbenchPanelProps) {
             <div
               role="tablist"
               aria-label="Input type"
-              className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-3"
+              className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
             >
               {MODES.map((item, idx) => {
                 const selected = props.mode === item.id;
@@ -249,6 +329,7 @@ export function WorkbenchPanel(props: WorkbenchPanelProps) {
               {(
                 [
                   ["fasta", "Sample FASTA"],
+                  ["compare", "Sample Pair"],
                   ["rsid", "rsID Format"],
                   ["genomic", "GRCh38 Coordinate"],
                 ] as const
@@ -312,6 +393,111 @@ export function WorkbenchPanel(props: WorkbenchPanelProps) {
                   <span aria-hidden="true" className="font-bold">!</span>
                   <span>{props.submitError}</span>
                 </div>
+              )}
+
+              {isCompare && (
+                <fieldset className="space-y-4 rounded-xl border border-line bg-surface-subtle/50 p-5">
+                  <legend className="rounded-md border border-line bg-surface px-2.5 py-0.5 font-mono text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-bio-ink">
+                    DNA Sequences to Compare (2–20)
+                  </legend>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <p className="text-ink-muted">
+                      Enter 2 or more sequences (plain A/C/G/T/N or single FASTA), or import a multi-FASTA file.
+                    </p>
+                    <label className="bm-btn-secondary inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium">
+                      <span>Import Multi-FASTA</span>
+                      <input
+                        type="file"
+                        accept=".fa,.fasta,.fna,.txt"
+                        onChange={handleMultiFastaFile}
+                        className="sr-only"
+                      />
+                    </label>
+                  </div>
+
+                  {props.errors.compare && (
+                    <p className="text-xs font-medium text-danger">Error: {props.errors.compare}</p>
+                  )}
+
+                  <div className="space-y-3">
+                    {props.compareSequences.map((item, idx) => {
+                      const st = compareTelemetry.stats[idx];
+                      return (
+                        <div
+                          key={item.id}
+                          className="space-y-2.5 rounded-xl border border-line bg-surface p-4"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-brand-ink">
+                              DNA #{idx + 1}
+                            </span>
+                            <div className="flex items-center gap-2 text-[0.68rem] font-mono text-ink-muted">
+                              {st && st.total > 0 && (
+                                <span className={st.invalid > 0 ? "text-danger" : "text-ink-secondary"}>
+                                  {st.total} bp · GC {st.gcPct.toFixed(1)}%
+                                  {st.invalid > 0 ? ` · ${st.invalid} invalid` : ""}
+                                </span>
+                              )}
+                              {props.compareSequences.length > 2 && (
+                                <button
+                                  type="button"
+                                  onClick={() => removeCompareItem(item.id)}
+                                  className="cursor-pointer rounded-md border border-line px-2 py-0.5 text-[0.65rem] text-danger hover:bg-danger-soft"
+                                >
+                                  Remove
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <input
+                              value={item.label}
+                              onChange={(e) => updateCompareItem(item.id, { label: e.target.value })}
+                              placeholder={`Label (e.g. Species ${idx + 1})`}
+                              aria-label={`Label for DNA sequence ${idx + 1}`}
+                              className="bm-input text-xs"
+                            />
+                            <input
+                              value={item.organism}
+                              onChange={(e) => updateCompareItem(item.id, { organism: e.target.value })}
+                              placeholder="Species / organism (optional)"
+                              aria-label={`Organism for DNA sequence ${idx + 1}`}
+                              className="bm-input text-xs"
+                            />
+                          </div>
+
+                          <textarea
+                            rows={3}
+                            value={item.sequence}
+                            onChange={(e) => updateCompareItem(item.id, { sequence: e.target.value })}
+                            placeholder={`>sequence_${idx + 1}\nATGGAGGAGCCGCAGTCAGATCCT...`}
+                            aria-label={`DNA letters for sequence ${idx + 1}`}
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            spellCheck={false}
+                            className="bm-input bm-dna-field text-[0.8rem]"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={props.compareSequences.length >= 20}
+                      onClick={addCompareItem}
+                      className="bm-btn-secondary cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      + Add DNA Sequence
+                    </button>
+                    <span className="font-mono text-[0.68rem] text-ink-muted">
+                      {props.compareSequences.length} / 20 sequences
+                    </span>
+                  </div>
+                </fieldset>
               )}
 
               {needsSequence && (
@@ -714,6 +900,42 @@ export function WorkbenchPanel(props: WorkbenchPanelProps) {
 
         {/* Right Live Telemetry & Pipeline Rail */}
         <aside className="no-print space-y-5 xl:col-span-4">
+          {isCompare && (
+            <div className="bm-card rounded-2xl p-5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-mono text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-bio-ink">
+                  Comparison Telemetry
+                </h3>
+                <span className="rounded-md bg-surface-muted px-2 py-0.5 font-mono text-[0.65rem] text-ink-secondary">
+                  {(compareTelemetry.count * (compareTelemetry.count - 1)) / 2} pair{(compareTelemetry.count * (compareTelemetry.count - 1)) / 2 === 1 ? "" : "s"}
+                </span>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-line-subtle bg-surface-subtle p-3">
+                  <div className="font-mono text-[0.62rem] uppercase text-ink-muted">Sequences</div>
+                  <div className="bm-display bm-tabular mt-0.5 text-xl font-bold text-ink">
+                    {compareTelemetry.filled}/{compareTelemetry.count}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-line-subtle bg-surface-subtle p-3">
+                  <div className="font-mono text-[0.62rem] uppercase text-ink-muted">Total DNA</div>
+                  <div className="bm-display bm-tabular mt-0.5 text-xl font-bold text-brand-ink">
+                    {compareTelemetry.totalBp.toLocaleString()} <span className="text-xs font-normal text-ink-muted">bp</span>
+                  </div>
+                </div>
+              </div>
+              <p className="mt-3 text-xs leading-relaxed text-ink-muted">
+                {compareTelemetry.invalidCount > 0
+                  ? `${compareTelemetry.invalidCount} sequence(s) contain invalid characters (only A, C, G, T, N allowed).`
+                  : compareTelemetry.filled >= 2
+                    ? compareTelemetry.equalLen
+                      ? "All entered sequences have equal length — column-by-column conservation will be computed."
+                      : "Lengths differ — global Needleman–Wunsch alignment (or k-mer fallback for very long inputs) will be used."
+                    : "Enter at least 2 valid DNA sequences to compute exact matches, alignments, and differences."}
+              </p>
+            </div>
+          )}
+
           {/* Live Sequence Inspector */}
           {needsSequence && (
             <div className="bm-card rounded-2xl p-5">

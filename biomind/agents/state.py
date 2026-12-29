@@ -27,7 +27,7 @@ class StructuredReport(BaseModel):
     """Final traceable BioMind research report (research-support only, not clinical)."""
 
     research_id: str
-    input_type: Literal["sequence", "variant", "combined"]
+    input_type: Literal["sequence", "variant", "combined", "compare"]
     research_question: str
     database_annotated_facts: list[str] = Field(default_factory=list)
     computed_results: list[str] = Field(default_factory=list)
@@ -35,6 +35,14 @@ class StructuredReport(BaseModel):
     interpretation: str
     uncertainty_and_limitations: list[str] = Field(default_factory=list)
     citations: list[dict[str, Any]] = Field(default_factory=list)
+    comparison_data: dict[str, Any] | None = None
+    sequence_profile: dict[str, Any] | None = None
+    model_insights: dict[str, Any] | None = None
+    blast_details: dict[str, Any] | None = None
+    variant_details: list[dict[str, Any]] = Field(default_factory=list)
+    verification_checks: list[dict[str, Any]] = Field(default_factory=list)
+    executive_metrics: dict[str, Any] | None = None
+    next_steps: list[str] = Field(default_factory=list)
     verification_passed: bool = False
     is_partial: bool = False
     disclaimer: str = (
@@ -48,13 +56,15 @@ class BioMindState(TypedDict, total=False):
 
     research_id: str
     raw_request: dict[str, Any]
-    input_type: Literal["sequence", "variant", "combined"]
+    input_type: Literal["sequence", "variant", "combined", "compare"]
     research_question: str
     sequence_input: dict[str, Any] | None
     variant_input: dict[str, Any] | None
+    comparison_input: list[dict[str, Any]] | None
     organism: str | None
     genome_assembly: str | None
     sequence_analysis: dict[str, Any] | None
+    comparison_analysis: dict[str, Any] | None
     variant_annotations: list[dict[str, Any]]
     research_subquestions: list[str]
     literature_candidates: list[dict[str, Any]]
@@ -85,9 +95,11 @@ def make_initial_state(research_id: str, raw_request: dict[str, Any]) -> BioMind
         research_question=str(raw_request.get("research_question", "")),
         sequence_input=None,
         variant_input=None,
+        comparison_input=None,
         organism=None,
         genome_assembly=None,
         sequence_analysis=None,
+        comparison_analysis=None,
         variant_annotations=[],
         research_subquestions=[],
         literature_candidates=[],

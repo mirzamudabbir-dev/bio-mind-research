@@ -181,7 +181,7 @@ export function OverviewDashboard({
             Select Input Contract
           </span>
         </div>
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {(
             [
               {
@@ -201,6 +201,12 @@ export function OverviewDashboard({
                 tag: "Mode 03",
                 title: "Combined Analysis",
                 desc: "Evaluate a DNA snippet alongside a specific genetic change in a single unified dossier.",
+              },
+              {
+                id: "compare" as InputMode,
+                tag: "Mode 04",
+                title: "Compare DNA",
+                desc: "Compare 2 or more DNA sequences to detect exact matches, align differences, and build a combined report.",
               },
             ]
           ).map((card) => (

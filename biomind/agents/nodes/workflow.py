@@ -10,6 +10,7 @@ Design rules:
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -17,13 +18,36 @@ from typing import Any, Callable
 from pydantic import ValidationError
 
 from biomind.agents.state import BioMindState, StructuredReport, VerificationCheck
+from biomind.bioinformatics.alignment.compare import compare_dna_sequences
 from biomind.bioinformatics.errors import ExternalServiceError
+from biomind.bioinformatics.sequence.features import analyze_dna_sequence
+from biomind.models.dna.interpret import (
+    build_model_consensus,
+    build_variant_perturbation_dict,
+    summarize_dnabert2_output,
+    summarize_nt500m_output,
+)
 from biomind.schemas import (
     CombinedRequest,
+    CompareRequest,
     ResearchRequestAdapter,
     SequenceRequest,
     VariantRequest,
 )
+
+MAX_COMPARE_BLAST_UNIQUE = 5
+MAX_COMPARE_EMBED_UNIQUE = 10
+
+
+def _cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float | None:
+    if not vec_a or not vec_b or len(vec_a) != len(vec_b):
+        return None
+    dot = sum(a * b for a, b in zip(vec_a, vec_b))
+    norm_a = math.sqrt(sum(a * a for a in vec_a))
+    norm_b = math.sqrt(sum(b * b for b in vec_b))
+    if norm_a == 0.0 or norm_b == 0.0:
+        return None
+    return round(dot / (norm_a * norm_b), 4)
 
 _GENE_TOKEN_RE = re.compile(r"\b[A-Z][A-Z0-9]{2,9}\b")
 _COMMON_NON_GENES = frozenset(
@@ -74,7 +98,7 @@ class WorkflowDependencies:
     reranker: Any = None
     llm: Any = None
     top_k_evidence: int = 5
-    max_report_tokens: int = 320
+    max_report_tokens: int = 512
     min_rerank_score: float = 0.0
 
 
@@ -97,6 +121,108 @@ def _normalize_doc_item(doc: Any) -> dict[str, Any]:
     meta = dict(getattr(doc, "metadata", {}) or {})
     text = str(getattr(doc, "page_content", "") or "")
     return {"text": text, "metadata": meta}
+
+
+def _build_mapped_variant_alt_seq(
+    cleaned_seq: str, seq_input: dict[str, Any], var_input: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """Construct an exact REF->ALT DNA sequence when a combined variant maps cleanly."""
+    if not var_input or seq_input.get("mapping_status") != "matched":
+        return None
+    if var_input.get("representation") != "genomic":
+        return None
+    if (seq_input.get("strand") or "+") != "+":
+        return None
+    start_pos = seq_input.get("start_position")
+    var_pos = var_input.get("position")
+    ref = str(var_input.get("reference_allele") or "").upper()
+    alt = str(var_input.get("alternate_allele") or "").upper()
+    if start_pos is None or var_pos is None or not ref or not alt:
+        return None
+    idx = int(var_pos) - int(start_pos)
+    if idx < 0 or idx + len(ref) > len(cleaned_seq):
+        return None
+    if cleaned_seq[idx : idx + len(ref)] != ref:
+        return None
+    alt_seq = cleaned_seq[:idx] + alt + cleaned_seq[idx + len(ref) :]
+    chrom = var_input.get("chromosome")
+    label = f"chr{chrom}:{var_pos}:{ref}>{alt}" if chrom else f"{var_pos}:{ref}>{alt}"
+    return {
+        "alt_sequence": alt_seq,
+        "ref_base": ref,
+        "alt_base": alt,
+        "position_in_seq": idx + 1,
+        "genomic_label": label,
+    }
+
+
+def _build_next_steps(
+    *,
+    input_type: str,
+    seq_analysis: dict[str, Any] | None,
+    variant_annotations: list[dict[str, Any]],
+    citations: list[dict[str, Any]],
+    verification_passed: bool,
+    warnings: list[str],
+) -> list[str]:
+    """Deterministically propose practical next research checks based on report gaps."""
+    steps: list[str] = []
+    if seq_analysis:
+        blast = seq_analysis.get("blast_result") or {}
+        if blast.get("status") != "matched":
+            steps.append(
+                "Extend or verify sequence flanking bases and re-run NCBI BLASTn to establish a confident genomic locus before inferring gene function."
+            )
+        seq_prof = seq_analysis.get("sequence_profile") or {}
+        if seq_prof.get("cpg_island_like") or seq_prof.get("cpg_enriched_short"):
+            steps.append(
+                "Cross-check CpG-rich promoter coordinates against ENCODE cCREs, ATAC-seq, or methylation tracks for tissue-specific regulatory activity."
+            )
+        dnabert = seq_analysis.get("embedding_summary") or {}
+        if (dnabert.get("variant_perturbation") or {}).get("shift_tier") in {
+            "Strong representation shift",
+            "Moderate representation shift",
+        }:
+            steps.append(
+                "Prioritize this locus for experimental or orthogonal functional follow-up (e.g., conservation phyloP/phastCons, SpliceAI, or reporter assay) to verify the model-detected sequence shift."
+            )
+        nt_sum = seq_analysis.get("nt_embedding_summary") or {}
+        if (nt_sum.get("masked_lm_signal") or {}).get("constraint_tier") in {
+            "Strongly disfavored (constrained)",
+            "Moderately disfavored",
+        }:
+            steps.append(
+                "Verify multi-species evolutionary constraint with UCSC phyloP/phastCons or GERP++ scores across the variant codon/motif."
+            )
+        if not dnabert.get("variant_perturbation") and input_type == "sequence":
+            steps.append(
+                "To probe variant sensitivity in DNABERT-2 and NT-v2-500M, re-run in Combined mode with a coordinate-anchored genomic variant mapped onto this sequence."
+            )
+
+    has_conflict = any(a.get("has_conflicting_clinical_records") for a in variant_annotations)
+    if has_conflict:
+        steps.append(
+            "Review individual ClinVar submission dates, criteria, and expert-panel status directly — do not rely on a single conflicting label."
+        )
+    has_clinvar = any(a.get("source_name") == "ClinVar" and a.get("status") == "annotated" for a in variant_annotations)
+    has_gnomad = any(a.get("source_name") == "gnomAD" and a.get("status") == "annotated" for a in variant_annotations)
+    if input_type in {"variant", "combined"} and (not has_clinvar or not has_gnomad):
+        steps.append(
+            "Cross-check missing clinical or population database entries directly (ClinVar, gnomAD v4, dbSNP) using the explicit genome assembly."
+        )
+    if not citations:
+        steps.append(
+            "Import open-access papers for this gene or locus via Knowledge Base → Europe PMC search to ground the synthesis in peer-reviewed evidence."
+        )
+    if not verification_passed:
+        steps.append(
+            "Resolve the flagged verification check(s) below before sharing or exporting this dossier for downstream research."
+        )
+    if not steps:
+        steps.append(
+            "Archive this dossier or export Markdown/CSV/BibTeX for your lab notebook, and cross-validate key findings against primary database links above."
+        )
+    return steps[:6]
 
 
 def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState], dict[str, Any]]]:
@@ -138,6 +264,23 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
                 "variant_input": parsed.variant.model_dump(),
             }
 
+        if isinstance(parsed, CompareRequest):
+            organisms = sorted(
+                {s.organism for s in parsed.sequences if s.organism}
+            )
+            assemblies = sorted(
+                {s.genome_assembly for s in parsed.sequences if s.genome_assembly}
+            )
+            return {
+                "input_type": "compare",
+                "research_question": parsed.research_question,
+                "organism": ", ".join(organisms) if organisms else None,
+                "genome_assembly": assemblies[0] if len(assemblies) == 1 else None,
+                "sequence_input": None,
+                "variant_input": None,
+                "comparison_input": [s.model_dump() for s in parsed.sequences],
+            }
+
         assert isinstance(parsed, CombinedRequest)
         warnings: list[str] = []
         if parsed.mapping_status != "matched":
@@ -170,11 +313,18 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
 
         warnings: list[str] = []
         errors: list[dict[str, Any]] = []
+        seq_profile = analyze_dna_sequence(cleaned_seq)
+        mapped_variant = _build_mapped_variant_alt_seq(
+            cleaned_seq, seq_input, state.get("variant_input")
+        )
         analysis: dict[str, Any] = {
             "sequence_length": seq_input.get("sequence_length", len(cleaned_seq)),
             "sequence_checksum": seq_input.get("checksum_sha256"),
             "sequence_format": seq_input.get("resolved_format") or seq_input.get("sequence_format"),
+            "sequence_profile": seq_profile,
             "embedding_summary": None,
+            "nt_embedding_summary": None,
+            "model_consensus": None,
             "blast_result": None,
         }
 
@@ -183,13 +333,28 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
                 emb = deps.dna_encoder.encode_sequence(
                     cleaned_seq, strand=seq_input.get("strand") or "+"
                 )
-                analysis["embedding_summary"] = {
-                    "model_id": emb.model_id,
-                    "model_revision": emb.model_revision,
-                    "embedding_dim": emb.embedding_dim,
-                    "window_count": len(emb.windows),
-                    "note": emb.note,
-                }
+                d_perturb: dict[str, Any] | None = None
+                if mapped_variant and hasattr(deps.dna_encoder, "compare_ref_and_alt"):
+                    try:
+                        cmp_res = deps.dna_encoder.compare_ref_and_alt(
+                            cleaned_seq,
+                            mapped_variant["alt_sequence"],
+                            strand=seq_input.get("strand") or "+",
+                        )
+                        d_perturb = build_variant_perturbation_dict(
+                            ref_vec=list(cmp_res.reference.pooled_embedding),
+                            alt_vec=list(cmp_res.alternate.pooled_embedding),
+                            ref_base=mapped_variant["ref_base"],
+                            alt_base=mapped_variant["alt_base"],
+                            position_in_seq=mapped_variant["position_in_seq"],
+                            genomic_label=mapped_variant["genomic_label"],
+                        )
+                    except Exception:
+                        d_perturb = None
+                analysis["embedding_summary"] = summarize_dnabert2_output(
+                    emb,
+                    variant_perturbation=d_perturb,
+                )
             except Exception as error:
                 errors.append(
                     _error_record(
@@ -206,14 +371,28 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
         if deps.nt_encoder is not None:
             try:
                 nt_emb = deps.nt_encoder.encode_sequence(cleaned_seq)
-                analysis["nt_embedding_summary"] = {
-                    "model_id": nt_emb.model_id,
-                    "model_revision": nt_emb.model_revision,
-                    "embedding_dim": nt_emb.embedding_dim,
-                    "token_count": nt_emb.token_count,
-                    "truncated": nt_emb.truncated,
-                    "note": nt_emb.note,
-                }
+                nt_perturb: dict[str, Any] | None = None
+                nt_mlm: dict[str, Any] | None = None
+                if mapped_variant and hasattr(deps.nt_encoder, "score_ref_and_alt"):
+                    try:
+                        nt_var = deps.nt_encoder.score_ref_and_alt(
+                            cleaned_seq,
+                            mapped_variant["alt_sequence"],
+                            ref_base=mapped_variant["ref_base"],
+                            alt_base=mapped_variant["alt_base"],
+                            position_in_seq=mapped_variant["position_in_seq"],
+                            genomic_label=mapped_variant["genomic_label"],
+                        )
+                        nt_perturb = nt_var.get("variant_perturbation")
+                        nt_mlm = nt_var.get("masked_lm_signal")
+                    except Exception:
+                        nt_perturb = None
+                        nt_mlm = None
+                analysis["nt_embedding_summary"] = summarize_nt500m_output(
+                    nt_emb,
+                    variant_perturbation=nt_perturb,
+                    masked_lm_signal=nt_mlm,
+                )
             except Exception as error:
                 errors.append(
                     _error_record(
@@ -224,6 +403,11 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
                     )
                 )
                 warnings.append("Nucleotide Transformer embedding step failed and was skipped.")
+
+        analysis["model_consensus"] = build_model_consensus(
+            analysis.get("embedding_summary"),
+            analysis.get("nt_embedding_summary"),
+        )
 
         if deps.blast_adapter is not None:
             try:
@@ -266,6 +450,143 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
 
         return {
             "sequence_analysis": analysis,
+            "branch_warnings_seq": warnings,
+            "branch_errors_seq": errors,
+        }
+
+    def comparison_analysis(state: BioMindState) -> dict[str, Any]:
+        items = list(state.get("comparison_input") or [])
+        if len(items) < 2:
+            return {
+                "comparison_analysis": None,
+                "branch_warnings_seq": ["At least 2 DNA sequences are required for comparison."],
+                "branch_errors_seq": [],
+            }
+
+        warnings: list[str] = []
+        errors: list[dict[str, Any]] = []
+
+        comp = compare_dna_sequences(items)
+        comp_dict = comp.to_dict()
+
+        # Map checksum -> normalized DNA for deduplicated external lookups / embeddings
+        norm_by_checksum: dict[str, str] = {}
+        label_by_checksum: dict[str, str] = {}
+        for item, detail in zip(items, comp.sequences):
+            norm_seq = str(item.get("normalized_sequence") or item.get("sequence") or "")
+            norm_by_checksum.setdefault(detail.checksum_sha256, norm_seq)
+            label_by_checksum.setdefault(detail.checksum_sha256, detail.label)
+
+        unique_checksums = list(norm_by_checksum.keys())
+
+        # Optional deduplicated DNABERT-2 embeddings per unique sequence
+        emb_by_checksum: dict[str, dict[str, Any]] = {}
+        emb_vec_by_checksum: dict[str, list[float]] = {}
+        if deps.dna_encoder is not None:
+            for cs in unique_checksums[:MAX_COMPARE_EMBED_UNIQUE]:
+                seq_text = norm_by_checksum[cs]
+                try:
+                    emb = deps.dna_encoder.encode_sequence(seq_text, strand="+")
+                    emb_by_checksum[cs] = {
+                        "model_id": emb.model_id,
+                        "model_revision": emb.model_revision,
+                        "embedding_dim": emb.embedding_dim,
+                        "window_count": len(emb.windows),
+                        "note": emb.note,
+                    }
+                    if getattr(emb, "pooled_embedding", None):
+                        emb_vec_by_checksum[cs] = list(emb.pooled_embedding)
+                except Exception as error:
+                    errors.append(
+                        _error_record(
+                            "comparison_analysis.dnabert2",
+                            error,
+                            retryable=False,
+                            category="model_error",
+                        )
+                    )
+                    warnings.append(
+                        f"DNABERT-2 embedding failed for '{label_by_checksum[cs]}' and was skipped."
+                    )
+            if len(unique_checksums) > MAX_COMPARE_EMBED_UNIQUE:
+                warnings.append(
+                    f"DNABERT-2 embeddings were computed for the first {MAX_COMPARE_EMBED_UNIQUE} "
+                    f"unique sequences out of {len(unique_checksums)}."
+                )
+        else:
+            warnings.append("DNABERT-2 encoder was not configured; skipped DNA embedding comparison.")
+
+        # Optional deduplicated NCBI BLASTn identification per unique sequence
+        blast_by_checksum: dict[str, dict[str, Any]] = {}
+        if deps.blast_adapter is not None:
+            for cs in unique_checksums[:MAX_COMPARE_BLAST_UNIQUE]:
+                seq_text = norm_by_checksum[cs]
+                label = label_by_checksum[cs]
+                try:
+                    blast = deps.blast_adapter.search_sequence(seq_text)
+                    top = blast.top_confident_hit
+                    blast_by_checksum[cs] = {
+                        "status": blast.status,
+                        "database": blast.database,
+                        "database_version": blast.database_version,
+                        "retrieved_at": blast.retrieved_at,
+                        "request_id": blast.request_id,
+                        "note": blast.note,
+                        "top_confident_hit": (
+                            {
+                                "accession": top.accession,
+                                "title": top.title,
+                                "identity_pct": top.identity_pct,
+                                "coverage_pct": top.coverage_pct,
+                                "strand": top.strand,
+                                "evalue": top.evalue,
+                            }
+                            if top is not None
+                            else None
+                        ),
+                    }
+                    if blast.status != "matched":
+                        warnings.append(f"{label}: {blast.note}")
+                except ExternalServiceError as error:
+                    errors.append(
+                        _error_record(
+                            "comparison_analysis.blast",
+                            error,
+                            retryable=error.retryable,
+                            category="external_service_error",
+                        )
+                    )
+                    warnings.append(f"BLASTn lookup unavailable for '{label}': {error}")
+            if len(unique_checksums) > MAX_COMPARE_BLAST_UNIQUE:
+                warnings.append(
+                    f"NCBI BLASTn lookup was capped at {MAX_COMPARE_BLAST_UNIQUE} unique sequences "
+                    f"(out of {len(unique_checksums)}) to avoid long external wait times."
+                )
+        else:
+            warnings.append(
+                "BLASTn lookup was not configured; individual sequences were not identified against NCBI."
+            )
+
+        # Attach per-sequence BLASTn & embedding summaries
+        checksum_by_idx: dict[int, str] = {}
+        for seq_entry in comp_dict["sequences"]:
+            cs = seq_entry["checksum_sha256"]
+            checksum_by_idx[seq_entry["index"]] = cs
+            seq_entry["blast_result"] = blast_by_checksum.get(cs)
+            seq_entry["embedding_summary"] = emb_by_checksum.get(cs)
+
+        # Attach pairwise DNABERT-2 cosine similarity (computational signal only)
+        for pair in comp_dict["pairwise"]:
+            cs_a = checksum_by_idx.get(pair["index_a"], "")
+            cs_b = checksum_by_idx.get(pair["index_b"], "")
+            vec_a = emb_vec_by_checksum.get(cs_a)
+            vec_b = emb_vec_by_checksum.get(cs_b)
+            pair["dnabert2_cosine_similarity"] = (
+                _cosine_similarity(vec_a, vec_b) if vec_a and vec_b else None
+            )
+
+        return {
+            "comparison_analysis": comp_dict,
             "branch_warnings_seq": warnings,
             "branch_errors_seq": errors,
         }
@@ -594,6 +915,17 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
         if top_hit and top_hit.get("accession"):
             subquestions.append(f"{top_hit['accession']} {top_hit.get('title', '')[:80]}".strip())
 
+        comp = state.get("comparison_analysis") or {}
+        seen_accs: set[str] = set()
+        for seq_entry in comp.get("sequences") or []:
+            s_blast = seq_entry.get("blast_result") or {}
+            s_top = s_blast.get("top_confident_hit") if s_blast.get("status") == "matched" else None
+            if s_top and s_top.get("accession") and s_top["accession"] not in seen_accs:
+                seen_accs.add(s_top["accession"])
+                subquestions.append(
+                    f"{s_top['accession']} {s_top.get('title', '')[:80]}".strip()
+                )
+
         return {"research_subquestions": subquestions[:3]}
 
     def literature_retrieval(state: BioMindState) -> dict[str, Any]:
@@ -670,20 +1002,55 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
 
         seq_analysis = state.get("sequence_analysis")
         if seq_analysis:
+            seq_prof = seq_analysis.get("sequence_profile") or {}
+            if seq_prof.get("plain_language_summary"):
+                computed.append(f"Sequence profile: {seq_prof['plain_language_summary']}")
             emb = seq_analysis.get("embedding_summary")
             if emb:
+                d_headline = emb.get("headline") or ""
+                d_stats = emb.get("embedding_stats") or {}
+                bp_tok = emb.get("bp_per_token")
+                tok_part = f", {bp_tok} bp/token" if bp_tok else ""
+                shape_part = f", signal={d_stats.get('signal_shape')}" if d_stats.get("signal_shape") else ""
+                norm_part = f", L2={d_stats.get('l2_norm')}" if d_stats.get("l2_norm") is not None else ""
+                pert_part = ""
+                if emb.get("variant_perturbation"):
+                    vp = emb["variant_perturbation"]
+                    pert_part = (
+                        f", REF→ALT shift={vp['shift_tier']} "
+                        f"(cos_dist={vp['cosine_distance']:.5f}, rel_L2={vp['relative_l2_pct']:.1f}%)"
+                    )
                 computed.append(
-                    f"DNABERT-2 ({emb['model_id']}, {emb['embedding_dim']}-dim) encoded "
-                    f"{seq_analysis['sequence_length']} nucleotides across {emb['window_count']} "
-                    "token-safe window(s). Numerical representation only; not a disease score."
+                    f"DNABERT-2 ({emb['model_id']}, {emb['embedding_dim']}-dim): "
+                    f"{d_headline or 'encoded'} — {seq_analysis['sequence_length']} bp across "
+                    f"{emb['window_count']} window(s){tok_part}{shape_part}{norm_part}{pert_part}. "
+                    "Computational signal only; not a clinical score."
                 )
             nt_emb = seq_analysis.get("nt_embedding_summary")
             if nt_emb:
+                n_headline = nt_emb.get("headline") or ""
+                n_stats = nt_emb.get("embedding_stats") or {}
+                cov_pct = nt_emb.get("context_coverage_pct")
+                cov_part = f" ({cov_pct:.0f}% 6-mer coverage)" if isinstance(cov_pct, (int, float)) else ""
+                n_shape = f", signal={n_stats.get('signal_shape')}" if n_stats.get("signal_shape") else ""
+                mlm_part = ""
+                if nt_emb.get("masked_lm_signal"):
+                    ms = nt_emb["masked_lm_signal"]
+                    mlm_part = f", MLM ΔLLR={ms['llr_alt_minus_ref']:+.3f} ({ms['constraint_tier']})"
+                n_pert_part = ""
+                if nt_emb.get("variant_perturbation"):
+                    nvp = nt_emb["variant_perturbation"]
+                    n_pert_part = f", REF→ALT shift={nvp['shift_tier']} (cos_dist={nvp['cosine_distance']:.5f})"
                 computed.append(
-                    f"Nucleotide Transformer ({nt_emb['model_id']}, {nt_emb['embedding_dim']}-dim) "
-                    f"encoded {nt_emb['token_count']} tokens"
-                    f"{' (truncated to window limit)' if nt_emb.get('truncated') else ''}. "
-                    "Numerical representation only; not a disease score."
+                    f"Nucleotide Transformer ({nt_emb['model_id']}, {nt_emb['embedding_dim']}-dim): "
+                    f"{n_headline or 'encoded'} — {nt_emb['token_count']} tokens{cov_part}"
+                    f"{' (truncated to window limit)' if nt_emb.get('truncated') else ''}"
+                    f"{n_shape}{n_pert_part}{mlm_part}. Computational signal only; not a clinical score."
+                )
+            consensus = seq_analysis.get("model_consensus") or {}
+            if consensus.get("models_compared", 0) >= 2:
+                computed.append(
+                    f"Cross-model check: {consensus['agreement_status']} — {consensus['agreement_note']}"
                 )
             blast = seq_analysis.get("blast_result") or {}
             top = blast.get("top_confident_hit")
@@ -695,6 +1062,83 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
                 )
             elif blast.get("status") in {"no_hits", "no_confident_match"}:
                 computed.append(f"NCBI BLASTn status: {blast['status']}. {blast.get('note', '')}")
+
+        comp_analysis = state.get("comparison_analysis")
+        if comp_analysis:
+            computed.append(f"Comparison verdict: {comp_analysis.get('summary_verdict', '')}")
+            if comp_analysis.get("identical_groups"):
+                group_desc = "; ".join(
+                    " = ".join(g) if len(g) > 1 else f"{g[0]} (unique)"
+                    for g in comp_analysis["identical_groups"]
+                )
+                computed.append(
+                    f"Identity grouping ({comp_analysis['distinct_sequence_count']} unique "
+                    f"out of {comp_analysis['sequence_count']} sequences): {group_desc}."
+                )
+            if comp_analysis.get("equal_length") and comp_analysis.get("conserved_columns_count") is not None:
+                computed.append(
+                    f"Equal-length column scan ({comp_analysis['length_min']} bp): "
+                    f"{comp_analysis['conserved_columns_count']} conserved position(s) "
+                    f"({comp_analysis['conserved_positions_pct']}%), "
+                    f"{comp_analysis['variable_columns_count']} variable position(s)."
+                )
+            elif comp_analysis.get("length_min") is not None:
+                computed.append(
+                    f"Sequence lengths vary from {comp_analysis['length_min']} bp to "
+                    f"{comp_analysis['length_max']} bp; GC% ranges from "
+                    f"{comp_analysis['gc_min_pct']}% to {comp_analysis['gc_max_pct']}%."
+                )
+            if comp_analysis.get("shared_kmer_jaccard_pct") is not None:
+                computed.append(
+                    f"Shared k-mer Jaccard overlap across all sequences: "
+                    f"{comp_analysis['shared_kmer_jaccard_pct']}%."
+                )
+            for seq_entry in comp_analysis.get("sequences") or []:
+                bc = seq_entry.get("base_counts") or {}
+                org_part = f", organism='{seq_entry['organism']}'" if seq_entry.get("organism") else ""
+                computed.append(
+                    f"DNA '{seq_entry['label']}' ({seq_entry['length']} bp{org_part}): "
+                    f"GC={seq_entry['gc_content_pct']}%, AT={seq_entry['at_content_pct']}%, "
+                    f"counts A={bc.get('A', 0)} C={bc.get('C', 0)} G={bc.get('G', 0)} "
+                    f"T={bc.get('T', 0)} N={bc.get('N', 0)}, "
+                    f"SHA-256={seq_entry['checksum_sha256'][:12]}."
+                )
+                s_blast = seq_entry.get("blast_result") or {}
+                s_top = s_blast.get("top_confident_hit")
+                if s_blast.get("status") == "matched" and s_top:
+                    db_facts.append(
+                        f"DNA '{seq_entry['label']}' — NCBI BLASTn ({s_blast['database']}) "
+                        f"matched {s_top['accession']} ({s_top['identity_pct']}% identity, "
+                        f"{s_top['coverage_pct']}% coverage, strand {s_top['strand']}): "
+                        f"{s_top['title']}."
+                    )
+                elif s_blast.get("status") in {"no_hits", "no_confident_match"}:
+                    computed.append(
+                        f"DNA '{seq_entry['label']}' — NCBI BLASTn status: "
+                        f"{s_blast['status']}. {s_blast.get('note', '')}"
+                    )
+            for pair in comp_analysis.get("pairwise") or []:
+                emb_part = ""
+                if pair.get("dnabert2_cosine_similarity") is not None:
+                    emb_part = (
+                        f", DNABERT-2 cosine similarity={pair['dnabert2_cosine_similarity']} "
+                        "(model representation signal only, not evolutionary distance or disease score)"
+                    )
+                run = pair.get("longest_common_run")
+                run_part = (
+                    f", longest identical run={run['length']} bp"
+                    if run and run.get("length")
+                    else ""
+                )
+                computed.append(
+                    f"Pair '{pair['label_a']}' vs '{pair['label_b']}' "
+                    f"({pair['alignment_method']}): {pair['identity_pct']}% identity, "
+                    f"k-mer Jaccard={pair['kmer_jaccard_pct']}%, "
+                    f"matches={pair['matches']}, mismatches={pair['mismatches']}, "
+                    f"gaps={pair['gaps']} (ins={pair['insertions_in_b']}, del={pair['deletions_in_b']}), "
+                    f"length_diff={pair['length_diff']:+d} bp, GC_diff={pair['gc_diff_pct']:+.2f}%"
+                    f"{run_part}{emb_part}."
+                )
 
         for ann in state.get("variant_annotations") or []:
             if ann.get("status") != "annotated":
@@ -945,6 +1389,48 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
                 )
             )
 
+        # 6b. Multi-sequence comparison integrity check
+        comp_analysis = state.get("comparison_analysis") or {}
+        if state.get("input_type") == "compare":
+            if comp_analysis.get("sequence_count", 0) < 2:
+                checks.append(
+                    VerificationCheck(
+                        check_name="sequence_comparison_integrity",
+                        passed=False,
+                        severity="error",
+                        message="Comparison mode requires at least 2 validated DNA sequences.",
+                    )
+                )
+            else:
+                checks.append(
+                    VerificationCheck(
+                        check_name="sequence_comparison_integrity",
+                        passed=True,
+                        severity="info",
+                        message=(
+                            f"Compared {comp_analysis['sequence_count']} DNA sequences "
+                            f"({len(comp_analysis.get('pairwise') or [])} pairwise comparison(s))."
+                        ),
+                    )
+                )
+            unmatched_labels = [
+                s["label"]
+                for s in comp_analysis.get("sequences") or []
+                if (s.get("blast_result") or {}).get("status") in {"no_hits", "no_confident_match"}
+            ]
+            if unmatched_labels:
+                checks.append(
+                    VerificationCheck(
+                        check_name="comparison_blast_identification",
+                        passed=False,
+                        severity="warning",
+                        message=(
+                            f"No confident NCBI BLASTn match found for: "
+                            f"{', '.join(unmatched_labels)}."
+                        ),
+                    )
+                )
+
         # 7. Unsupported gene-mention guard on pre-assembled findings
         verified_corpus = " ".join(
             [
@@ -985,27 +1471,127 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
         for err in state.get("errors") or []:
             limitations.append(f"Error in {err['stage']} ({err['category']}): {err['message']}")
 
-        # Conservative fallback when LLM is omitted or fails.
+        # Conservative, information-rich fallback when LLM is omitted or fails.
         is_partial = False
-        if not db_facts and not lit_findings:
-            interpretation = (
-                "Available evidence is insufficient to draw a biological conclusion. "
-                "See the limitations list below for missing annotations or literature."
+        seq_analysis = state.get("sequence_analysis") or {}
+        seq_prof = seq_analysis.get("sequence_profile") or None
+        dnabert_sum = seq_analysis.get("embedding_summary") or None
+        nt_sum = seq_analysis.get("nt_embedding_summary") or None
+        consensus = seq_analysis.get("model_consensus") or None
+        blast_details = seq_analysis.get("blast_result") or None
+        variant_anns = list(state.get("variant_annotations") or [])
+        citations = list(state.get("citations") or [])
+        checks_list = list(state.get("verification_results") or [])
+        comp_analysis = state.get("comparison_analysis")
+
+        model_insights = (
+            {
+                "dnabert2": dnabert_sum,
+                "nucleotide_transformer": nt_sum,
+                "consensus": consensus,
+            }
+            if (dnabert_sum or nt_sum)
+            else None
+        )
+
+        # Compact KPI strip for the top of the dossier
+        active_models = [
+            name
+            for name, present in (
+                ("DNABERT-2", bool(dnabert_sum)),
+                ("NT-v2-500M", bool(nt_sum)),
+                ("BGE-RAG", bool(citations)),
+                ("AlphaGenome", any(a.get("source_name") == "AlphaGenome API (v2)" and a.get("status") == "annotated" for a in variant_anns)),
             )
+            if present
+        ]
+        annotated_sources = sum(1 for a in variant_anns if a.get("status") == "annotated")
+        if blast_details and blast_details.get("status") == "matched":
+            annotated_sources += 1
+        passed_checks = sum(1 for c in checks_list if c.get("passed"))
+        executive_metrics = {
+            "sequence_length_bp": seq_prof.get("length_bp") if seq_prof else None,
+            "gc_content_pct": seq_prof.get("gc_content_pct") if seq_prof else None,
+            "cpg_obs_exp_ratio": seq_prof.get("cpg_obs_exp_ratio") if seq_prof else None,
+            "active_models": active_models,
+            "active_model_count": len(active_models),
+            "database_hit_count": annotated_sources,
+            "citation_count": len(citations),
+            "checks_passed": passed_checks,
+            "checks_total": len(checks_list),
+            "genome_assembly": state.get("genome_assembly"),
+        }
+
+        next_steps = _build_next_steps(
+            input_type=state["input_type"],
+            seq_analysis=seq_analysis or None,
+            variant_annotations=variant_anns,
+            citations=citations,
+            verification_passed=bool(state.get("verification_passed", False)),
+            warnings=limitations,
+        )
+
+        if comp_analysis:
+            verdict = str(comp_analysis.get("summary_verdict") or "")
+            base_parts = [verdict] if verdict else []
+            if db_facts:
+                base_parts.append(
+                    "Confident NCBI BLASTn database matches were found for one or more sequences "
+                    "(see Database-Annotated Facts)."
+                )
+            else:
+                base_parts.append(
+                    "No confident external database matches were available to confirm species or gene identity."
+                )
+            base_parts.append(
+                "Computational alignment statistics and any DNABERT-2 embedding similarities are "
+                "reported separately and should not be interpreted as clinical classifications."
+            )
+            interpretation = " ".join(base_parts)
         else:
-            interpretation = (
-                "Summary assembled from verified database facts and retrieved passages only. "
-                "Computational representations (such as DNABERT-2 vectors) are reported separately "
-                "and are not interpreted as disease classifications."
-            )
+            synth_parts: list[str] = []
+            if seq_prof:
+                synth_parts.append(f"Sequence Overview: {seq_prof['plain_language_summary']}")
+            if dnabert_sum or nt_sum:
+                m_bits: list[str] = []
+                if dnabert_sum:
+                    m_bits.append(f"DNABERT-2 reports '{dnabert_sum.get('headline', 'encoded')}'")
+                if nt_sum:
+                    m_bits.append(f"NT-v2-500M reports '{nt_sum.get('headline', 'encoded')}'")
+                cons_txt = f" ({consensus['agreement_status']})" if consensus else ""
+                synth_parts.append(f"DNA Model Signals{cons_txt}: {'; '.join(m_bits)}.")
+            if db_facts:
+                synth_parts.append(
+                    f"Database Evidence: {len(db_facts)} verified fact(s) retrieved — "
+                    + db_facts[0]
+                )
+            if lit_findings:
+                synth_parts.append(
+                    f"Literature Context: {len(lit_findings)} relevant passage(s) retrieved from the corpus "
+                    "(see Literature Evidence cards and inline citation table)."
+                )
+            if not synth_parts:
+                interpretation = (
+                    "Available evidence is insufficient to draw a biological conclusion. "
+                    "See the limitations list below for missing annotations or literature."
+                )
+            else:
+                interpretation = "\n\n".join(synth_parts)
 
         if deps.llm is not None:
             prompt = (
-                "Write a short, careful, plain-language research summary using ONLY the facts below.\n"
-                "Rules:\n"
-                "- Do not invent genes, papers, or disease causes.\n"
-                "- Do not pretend to read DNABERT-2 vector numbers.\n"
-                "- If evidence is weak or missing, clearly say so.\n\n"
+                "Write a concrete, structured, plain-language genomics research synthesis using ONLY the facts below.\n"
+                "Format cleanly with short labeled paragraphs (no markdown tables, max ~260 words):\n"
+                "1. Key Takeaway: directly answer the research question based on verified evidence.\n"
+                "2. Sequence & Model Translation: explain in plain language what the sequence properties (GC%, CpG, motifs, ORF) "
+                "and the translated DNABERT-2 / NT-v2-500M signals indicate (e.g., tokenization grammar, latent energy shape, "
+                "window homogeneity, REF->ALT shift, or MLM log-odds if present). Never output raw floating-point embedding vectors.\n"
+                "3. Database & Literature Evidence: synthesize BLAST/VEP/ClinVar/gnomAD facts and cite literature snippets using [n].\n"
+                "4. Key Caveat: state what remains uncertain or unconfirmed.\n\n"
+                "Strict rules:\n"
+                "- Do NOT invent genes, papers, pathways, or disease associations.\n"
+                "- Never treat model signals as clinical diagnoses.\n"
+                "- Cite only snippet numbers [1]..[n] that actually exist below.\n\n"
                 f"Question: {state.get('research_question', '')}\n"
                 f"Database facts: {db_facts or ['None']}\n"
                 f"Computed results: {computed or ['None']}\n"
@@ -1034,7 +1620,15 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
             literature_supported_findings=lit_findings,
             interpretation=interpretation,
             uncertainty_and_limitations=limitations,
-            citations=list(state.get("citations") or []),
+            citations=citations,
+            comparison_data=comp_analysis,
+            sequence_profile=seq_prof,
+            model_insights=model_insights,
+            blast_details=blast_details,
+            variant_details=variant_anns,
+            verification_checks=checks_list,
+            executive_metrics=executive_metrics,
+            next_steps=next_steps,
             verification_passed=bool(state.get("verification_passed", False)),
             is_partial=is_partial,
         )
@@ -1065,6 +1659,7 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
         "input_validation": input_validation,
         "sequence_analysis": sequence_analysis,
         "variant_annotation": variant_annotation,
+        "comparison_analysis": comparison_analysis,
         "merge_branches": merge_branches,
         "research_planner": research_planner,
         "literature_retrieval": literature_retrieval,

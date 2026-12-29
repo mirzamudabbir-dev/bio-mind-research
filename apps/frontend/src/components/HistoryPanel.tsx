@@ -150,6 +150,7 @@ export function HistoryPanel({
               <option value="sequence">DNA Sequence</option>
               <option value="variant">Genetic Variant</option>
               <option value="combined">Combined</option>
+              <option value="compare">Compare DNA</option>
             </select>
           </div>
         </div>

@@ -1,7 +1,120 @@
 import { supabase } from "./supabase";
 
-export type InputMode = "sequence" | "variant" | "combined";
+export type InputMode = "sequence" | "variant" | "combined" | "compare";
 export type VariantFormat = "rsid" | "hgvs" | "genomic";
+
+export interface CompareBlastHit {
+  accession: string;
+  title: string;
+  identity_pct: number;
+  coverage_pct: number;
+  strand: string;
+  evalue: number;
+}
+
+export interface CompareBlastResult {
+  status: "matched" | "no_confident_match" | "no_hits";
+  database: string;
+  database_version: string | null;
+  retrieved_at: string;
+  request_id: string | null;
+  note: string;
+  top_confident_hit: CompareBlastHit | null;
+}
+
+export interface CompareSequenceDetail {
+  index: number;
+  label: string;
+  organism: string | null;
+  genome_assembly: string | null;
+  sequence_format: string;
+  fasta_header: string | null;
+  length: number;
+  checksum_sha256: string;
+  base_counts: Record<string, number>;
+  gc_content_pct: number;
+  at_content_pct: number;
+  contains_unknown_bases: boolean;
+  blast_result?: CompareBlastResult | null;
+  embedding_summary?: {
+    model_id: string;
+    model_revision: string;
+    embedding_dim: number;
+    window_count: number;
+    note: string;
+  } | null;
+}
+
+export interface CompareDifference {
+  diff_type: "substitution" | "insertion" | "deletion";
+  pos_a: number | null;
+  pos_b: number | null;
+  base_a: string;
+  base_b: string;
+  alignment_pos: number | null;
+}
+
+export interface ComparePairwise {
+  index_a: number;
+  index_b: number;
+  label_a: string;
+  label_b: string;
+  alignment_method: string;
+  is_identical: boolean;
+  is_reverse_complement_identical: boolean;
+  identity_pct: number;
+  gap_excluded_identity_pct: number | null;
+  kmer_jaccard_pct: number;
+  aligned_length: number;
+  matches: number;
+  mismatches: number;
+  gaps: number;
+  insertions_in_b: number;
+  deletions_in_b: number;
+  length_diff: number;
+  gc_diff_pct: number;
+  longest_common_run: {
+    length: number;
+    start_a: number | null;
+    start_b: number | null;
+    sequence_preview: string;
+  } | null;
+  total_differences: number;
+  differences: CompareDifference[];
+  differences_truncated: boolean;
+  aligned_a_preview: string | null;
+  match_line_preview: string | null;
+  aligned_b_preview: string | null;
+  alignment_truncated: boolean;
+  dnabert2_cosine_similarity?: number | null;
+  note: string;
+}
+
+export interface ComparisonData {
+  sequence_count: number;
+  all_identical: boolean;
+  any_identical_pair: boolean;
+  any_reverse_complement_match: boolean;
+  distinct_sequence_count: number;
+  identical_groups: string[][];
+  sequences: CompareSequenceDetail[];
+  pairwise: ComparePairwise[];
+  similarity_matrix: number[][];
+  most_similar_pair: { label_a: string; label_b: string; identity_pct: number; alignment_method: string } | null;
+  most_divergent_pair: { label_a: string; label_b: string; identity_pct: number; alignment_method: string } | null;
+  equal_length: boolean;
+  length_min: number;
+  length_max: number;
+  gc_min_pct: number;
+  gc_max_pct: number;
+  conserved_columns_count: number | null;
+  variable_columns_count: number | null;
+  conserved_positions_pct: number | null;
+  variable_positions: Array<{ position: number; bases: Record<string, string> }>;
+  variable_positions_truncated: boolean;
+  shared_kmer_jaccard_pct: number | null;
+  summary_verdict: string;
+}
 
 export interface UserProfile {
   id: string;
@@ -108,6 +221,262 @@ export interface CitationItem {
   rerank_score: number | null;
 }
 
+export interface EmbeddingStats {
+  dim: number;
+  l2_norm: number;
+  mean: number;
+  std: number;
+  min_val: number;
+  max_val: number;
+  active_dims: number;
+  active_dims_pct: number;
+  top_10_energy_pct: number;
+  concentration_ratio: number;
+  signal_shape: string;
+  shape_note: string;
+}
+
+export interface VariantPerturbation {
+  genomic_label?: string | null;
+  ref_base: string;
+  alt_base: string;
+  position_in_seq?: number | null;
+  cosine_similarity: number;
+  cosine_distance: number;
+  l2_distance: number;
+  relative_l2_pct: number;
+  shift_tier: string;
+  interpretation: string;
+  note?: string;
+}
+
+export interface MaskedLmSignal {
+  ref_base: string;
+  alt_base: string;
+  position_in_seq?: number | null;
+  ref_log_prob: number;
+  alt_log_prob: number;
+  llr_alt_minus_ref: number;
+  constraint_tier: string;
+  interpretation: string;
+  note?: string;
+}
+
+export interface WindowProfileItem {
+  window_index: number;
+  start_pos: number;
+  end_pos: number;
+  length_bp: number;
+  token_count: number;
+  bp_per_token: number | null;
+  gc_pct: number;
+  l2_norm: number | null;
+  cosine_to_mean: number | null;
+  is_outlier?: boolean;
+}
+
+export interface DnaModelSummary {
+  model_id: string;
+  model_revision?: string;
+  device?: string | null;
+  embedding_dim: number;
+  sequence_length?: number;
+  window_count?: number;
+  total_tokens?: number;
+  token_count?: number;
+  max_tokens_capacity?: number;
+  context_coverage_pct?: number;
+  truncated?: boolean;
+  bp_per_token?: number | null;
+  tokenization_label?: string;
+  tokenization_scheme?: string;
+  tokenization_explanation?: string;
+  embedding_stats?: EmbeddingStats | null;
+  window_profile?: WindowProfileItem[];
+  window_consistency_mean?: number | null;
+  window_consistency_label?: string;
+  promoter_prediction?: {
+    task: string;
+    label: string;
+    promoter_probability: number;
+    confidence_tier: string;
+    model_auroc: number;
+    model_mcc: number;
+    explanation?: string;
+    scientific_notice?: string;
+  } | null;
+  variant_perturbation?: VariantPerturbation | null;
+  masked_lm_signal?: MaskedLmSignal | null;
+  headline?: string;
+  plain_language_findings?: string[];
+  note?: string;
+}
+
+export interface ModelConsensus {
+  models_compared: number;
+  agreement_status: string;
+  agreement_note: string;
+  comparison_rows: Array<{
+    model_name: string;
+    embedding_dim: number | null;
+    tokenization: string;
+    coverage: string;
+    l2_norm: number | null;
+    signal_shape: string | null;
+    variant_shift: string | null;
+    extra_signal: string;
+  }>;
+  space_separation_note: string;
+}
+
+export interface SequenceProfile {
+  length_bp: number;
+  base_counts: Record<string, number>;
+  base_pct: Record<string, number>;
+  gc_content_pct: number;
+  at_content_pct: number;
+  gc_skew: number;
+  at_skew: number;
+  purine_pct: number;
+  pyrimidine_pct: number;
+  estimated_tm_c: number | null;
+  tm_method: string;
+  shannon_entropy_bits: number;
+  complexity_tier: string;
+  kmer_diversity_3mer: number | null;
+  kmer_diversity_6mer: number | null;
+  cpg_count: number;
+  cpg_expected: number;
+  cpg_obs_exp_ratio: number;
+  cpg_island_like: boolean;
+  cpg_enriched_short?: boolean;
+  homopolymer_runs: Array<{ base: string; start_pos: number; end_pos: number; length: number }>;
+  gc_profile: Array<{
+    bin_index: number;
+    start_pos: number;
+    end_pos: number;
+    length_bp: number;
+    gc_pct: number;
+    cpg_count: number;
+  }>;
+  regulatory_motifs: {
+    summary: Array<{
+      motif: string;
+      category: string;
+      description: string;
+      count: number;
+      first_pos: number;
+    }>;
+    hits: Array<{
+      motif: string;
+      category: string;
+      strand: string;
+      start_pos: number;
+      end_pos: number;
+      matched_seq: string;
+    }>;
+    regulatory_hit_count: number;
+    note: string;
+  };
+  orfs: Array<{
+    strand: string;
+    frame: string;
+    start_pos: number;
+    end_pos: number;
+    length_bp: number;
+    length_aa: number;
+    protein_preview: string;
+    has_stop_codon: boolean;
+  }>;
+  plain_language_summary: string;
+  note: string;
+}
+
+export interface VariantDetail {
+  status: string;
+  input_identifier?: string;
+  source_name?: string;
+  source_url?: string;
+  genome_assembly?: string;
+  chromosome?: string;
+  start_position?: number;
+  end_position?: number;
+  allele_string?: string;
+  most_severe_consequence?: string;
+  has_conflicting_clinical_records?: boolean;
+  retrieved_at?: string;
+  note?: string;
+  transcript_consequences?: Array<{
+    gene_symbol?: string | null;
+    gene_id?: string | null;
+    transcript_id?: string | null;
+    consequence_terms?: string[];
+    impact?: string | null;
+    hgvsc?: string | null;
+    hgvsp?: string | null;
+  }>;
+  colocated_records?: Array<{
+    identifier: string;
+    clinical_significances?: string[];
+    allele_frequency?: number | null;
+  }>;
+  clinvar_records?: Array<{
+    variation_id?: string;
+    accession?: string;
+    title?: string;
+    genes?: string[];
+    clinical_significance?: string;
+    review_status?: string;
+    review_stars?: number;
+    has_conflict?: boolean;
+    last_evaluated?: string;
+    traits?: string[];
+    source_url?: string;
+  }>;
+  variant_id?: string;
+  dataset?: string;
+  allele_count?: number | null;
+  allele_number?: number | null;
+  allele_frequency?: number | null;
+  homozygote_count?: number | null;
+  exome_af?: number | null;
+  genome_af?: number | null;
+  populations?: Array<{
+    population_id: string;
+    allele_count?: number | null;
+    allele_number?: number | null;
+    allele_frequency?: number | null;
+  }>;
+  scores?: Array<{
+    gene_name?: string;
+    gene_id?: string;
+    output_type?: string;
+    variant_scorer?: string;
+    raw_score?: number;
+    quantile_score?: number;
+  }>;
+}
+
+export interface VerificationCheckItem {
+  check_name: string;
+  passed: boolean;
+  severity: "info" | "warning" | "error";
+  message: string;
+}
+
+export interface ExecutiveMetrics {
+  sequence_length_bp?: number | null;
+  gc_content_pct?: number | null;
+  cpg_obs_exp_ratio?: number | null;
+  active_models?: string[];
+  active_model_count?: number;
+  database_hit_count?: number;
+  citation_count?: number;
+  checks_passed?: number;
+  checks_total?: number;
+  genome_assembly?: string | null;
+}
+
 export interface StructuredReport {
   research_id: string;
   input_type: InputMode;
@@ -118,6 +487,18 @@ export interface StructuredReport {
   interpretation: string;
   uncertainty_and_limitations: string[];
   citations: CitationItem[];
+  comparison_data?: ComparisonData | null;
+  sequence_profile?: SequenceProfile | null;
+  model_insights?: {
+    dnabert2?: DnaModelSummary | null;
+    nucleotide_transformer?: DnaModelSummary | null;
+    consensus?: ModelConsensus | null;
+  } | null;
+  blast_details?: CompareBlastResult | null;
+  variant_details?: VariantDetail[];
+  verification_checks?: VerificationCheckItem[];
+  executive_metrics?: ExecutiveMetrics | null;
+  next_steps?: string[];
   verification_passed: boolean;
   is_partial: boolean;
   disclaimer: string;

@@ -358,8 +358,71 @@ class CombinedRequest(_StrictModel):
         return self
 
 
+class CompareSequenceItem(_StrictModel):
+    """One labeled DNA sequence inside a multi-sequence comparison request."""
+
+    label: str | None = None
+    sequence: str
+    sequence_format: Literal["raw", "fasta", "auto"] = "auto"
+    organism: str | None = None
+    genome_assembly: str | None = None
+
+    # Filled automatically after checking the DNA text
+    resolved_format: Literal["raw", "fasta"] | None = None
+    fasta_header: str | None = None
+    normalized_sequence: str | None = None
+    sequence_length: int | None = None
+    checksum_sha256: str | None = None
+    contains_unknown_bases: bool | None = None
+
+    @field_validator("label", "organism", "genome_assembly")
+    @classmethod
+    def _check_optional(cls, value: str | None) -> str | None:
+        return _clean_optional_text(value)
+
+    @model_validator(mode="after")
+    def _parse_and_check(self) -> CompareSequenceItem:
+        parsed = parse_dna_sequence(
+            self.sequence,
+            sequence_format=self.sequence_format,
+            allow_unknown_n=True,
+        )
+        self.resolved_format = parsed.sequence_format
+        self.fasta_header = parsed.header
+        self.normalized_sequence = parsed.normalized_sequence
+        self.sequence_length = parsed.length
+        self.checksum_sha256 = parsed.checksum_sha256
+        self.contains_unknown_bases = parsed.contains_unknown_bases
+        if self.label is None and parsed.header:
+            self.label = parsed.header[:60]
+        return self
+
+
+class CompareRequest(_StrictModel):
+    """Top-level request comparing two or more DNA sequences."""
+
+    input_type: Literal["compare"] = "compare"
+    sequences: list[CompareSequenceItem] = Field(min_length=2, max_length=20)
+    research_question: str
+
+    @field_validator("research_question")
+    @classmethod
+    def _check_question(cls, value: str) -> str:
+        return _clean_required_text(value, label="Research question")
+
+    @model_validator(mode="after")
+    def _ensure_unique_labels(self) -> CompareRequest:
+        seen: dict[str, int] = {}
+        for idx, item in enumerate(self.sequences, start=1):
+            base = (item.label or f"Sequence {idx}").strip()
+            count = seen.get(base, 0) + 1
+            seen[base] = count
+            item.label = base if count == 1 else f"{base} ({count})"
+        return self
+
+
 ResearchRequest = Annotated[
-    SequenceRequest | VariantRequest | CombinedRequest,
+    SequenceRequest | VariantRequest | CombinedRequest | CompareRequest,
     Field(discriminator="input_type"),
 ]
 ResearchRequestAdapter: TypeAdapter[ResearchRequest] = TypeAdapter(ResearchRequest)

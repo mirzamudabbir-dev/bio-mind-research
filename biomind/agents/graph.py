@@ -22,6 +22,8 @@ def _route_after_validation(state: BioMindState) -> str | list[str]:
     if input_type == "combined":
         # Independent branches run in parallel and join at merge_branches.
         return ["sequence_analysis", "variant_annotation"]
+    if input_type == "compare":
+        return "comparison_analysis"
     return "error_handler"
 
 
@@ -49,11 +51,13 @@ def build_biomind_graph(
             "error_handler": "error_handler",
             "sequence_analysis": "sequence_analysis",
             "variant_annotation": "variant_annotation",
+            "comparison_analysis": "comparison_analysis",
         },
     )
 
     graph.add_edge("sequence_analysis", "merge_branches")
     graph.add_edge("variant_annotation", "merge_branches")
+    graph.add_edge("comparison_analysis", "merge_branches")
     graph.add_edge("merge_branches", "research_planner")
     graph.add_edge("research_planner", "literature_retrieval")
     graph.add_edge("literature_retrieval", "reranking")
