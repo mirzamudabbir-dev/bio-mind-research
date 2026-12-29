@@ -19,19 +19,36 @@ from biomind.bioinformatics.alignment.compare import (
     reverse_complement,
 )
 
+from biomind.bioinformatics.alignment.taxonomy import (
+    LineageNode,
+    NcbiTaxonomyAdapter,
+    TaxonRecord,
+    compute_lca,
+    extract_species_hint_from_title,
+    identify_species,
+    parse_taxonomy_xml,
+)
+
 __all__ = [
     "BlastHit",
     "BlastSearchResult",
     "ConservedRun",
+    "LineageNode",
     "MultiSequenceComparisonResult",
     "NcbiBlastAdapter",
+    "NcbiTaxonomyAdapter",
     "PairwiseComparison",
     "SequenceDetail",
     "SequenceDifference",
+    "TaxonRecord",
     "compare_dna_sequences",
     "compare_pair",
     "compute_kmer_jaccard",
+    "compute_lca",
     "compute_sequence_detail",
+    "extract_species_hint_from_title",
+    "identify_species",
     "parse_blast_xml",
+    "parse_taxonomy_xml",
     "reverse_complement",
 ]

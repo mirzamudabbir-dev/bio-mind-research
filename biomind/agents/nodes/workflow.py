@@ -19,6 +19,7 @@ from pydantic import ValidationError
 
 from biomind.agents.state import BioMindState, StructuredReport, VerificationCheck
 from biomind.bioinformatics.alignment.compare import compare_dna_sequences
+from biomind.bioinformatics.alignment.taxonomy import identify_species
 from biomind.bioinformatics.errors import ExternalServiceError
 from biomind.bioinformatics.sequence.features import analyze_dna_sequence
 from biomind.models.dna.interpret import (
@@ -90,6 +91,7 @@ class WorkflowDependencies:
     dna_encoder: Any = None
     nt_encoder: Any = None
     blast_adapter: Any = None
+    taxonomy_adapter: Any = None
     variant_adapter: Any = None
     clinvar_adapter: Any = None
     gnomad_adapter: Any = None
@@ -326,13 +328,19 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
             "nt_embedding_summary": None,
             "model_consensus": None,
             "blast_result": None,
+            "species_identification": None,
         }
+
+        query_dnabert2_vec: list[float] | None = None
+        query_nt_vec: list[float] | None = None
 
         if deps.dna_encoder is not None:
             try:
                 emb = deps.dna_encoder.encode_sequence(
                     cleaned_seq, strand=seq_input.get("strand") or "+"
                 )
+                if getattr(emb, "pooled_embedding", None):
+                    query_dnabert2_vec = list(emb.pooled_embedding)
                 d_perturb: dict[str, Any] | None = None
                 if mapped_variant and hasattr(deps.dna_encoder, "compare_ref_and_alt"):
                     try:
@@ -371,6 +379,8 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
         if deps.nt_encoder is not None:
             try:
                 nt_emb = deps.nt_encoder.encode_sequence(cleaned_seq)
+                if getattr(nt_emb, "pooled_embedding", None):
+                    query_nt_vec = list(nt_emb.pooled_embedding)
                 nt_perturb: dict[str, Any] | None = None
                 nt_mlm: dict[str, Any] | None = None
                 if mapped_variant and hasattr(deps.nt_encoder, "score_ref_and_alt"):
@@ -435,6 +445,19 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
                 }
                 if blast.status != "matched":
                     warnings.append(blast.note)
+                species_id = identify_species(
+                    query_sequence=cleaned_seq,
+                    blast_result=blast,
+                    user_organism=seq_input.get("organism") or state.get("organism"),
+                    taxonomy_adapter=deps.taxonomy_adapter,
+                    dna_encoder=deps.dna_encoder,
+                    query_dnabert2_vec=query_dnabert2_vec,
+                    nt_encoder=deps.nt_encoder,
+                    query_nt_vec=query_nt_vec,
+                )
+                analysis["species_identification"] = species_id
+                for w in species_id.get("warnings") or []:
+                    warnings.append(w)
             except ExternalServiceError as error:
                 errors.append(
                     _error_record(
@@ -516,8 +539,25 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
         else:
             warnings.append("DNABERT-2 encoder was not configured; skipped DNA embedding comparison.")
 
-        # Optional deduplicated NCBI BLASTn identification per unique sequence
+        # Optional deduplicated NT-v2-500M embeddings per unique sequence (for species concordance)
+        nt_vec_by_checksum: dict[str, list[float]] = {}
+        if deps.nt_encoder is not None:
+            for cs in unique_checksums[:MAX_COMPARE_BLAST_UNIQUE]:
+                try:
+                    nt_emb = deps.nt_encoder.encode_sequence(norm_by_checksum[cs])
+                    if getattr(nt_emb, "pooled_embedding", None):
+                        nt_vec_by_checksum[cs] = list(nt_emb.pooled_embedding)
+                except Exception as error:
+                    warnings.append(
+                        f"NT-500M embedding failed for '{label_by_checksum[cs]}' and was skipped: {error}"
+                    )
+
+        # Optional deduplicated NCBI BLASTn + Species Identification per unique sequence
         blast_by_checksum: dict[str, dict[str, Any]] = {}
+        species_by_checksum: dict[str, dict[str, Any]] = {}
+        org_by_checksum: dict[str, str | None] = {}
+        for item, detail in zip(items, comp.sequences):
+            org_by_checksum.setdefault(detail.checksum_sha256, detail.organism)
         if deps.blast_adapter is not None:
             for cs in unique_checksums[:MAX_COMPARE_BLAST_UNIQUE]:
                 seq_text = norm_by_checksum[cs]
@@ -547,6 +587,21 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
                     }
                     if blast.status != "matched":
                         warnings.append(f"{label}: {blast.note}")
+                    sp_id = identify_species(
+                        query_sequence=seq_text,
+                        blast_result=blast,
+                        user_organism=org_by_checksum.get(cs),
+                        taxonomy_adapter=deps.taxonomy_adapter,
+                        dna_encoder=deps.dna_encoder,
+                        query_dnabert2_vec=emb_vec_by_checksum.get(cs),
+                        nt_encoder=deps.nt_encoder,
+                        query_nt_vec=nt_vec_by_checksum.get(cs),
+                        max_candidates=4,
+                        max_embed_candidates=3,
+                    )
+                    species_by_checksum[cs] = sp_id
+                    for w in sp_id.get("warnings") or []:
+                        warnings.append(f"{label}: {w}")
                 except ExternalServiceError as error:
                     errors.append(
                         _error_record(
@@ -574,6 +629,7 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
             checksum_by_idx[seq_entry["index"]] = cs
             seq_entry["blast_result"] = blast_by_checksum.get(cs)
             seq_entry["embedding_summary"] = emb_by_checksum.get(cs)
+            seq_entry["species_identification"] = species_by_checksum.get(cs)
 
         # Attach pairwise DNABERT-2 cosine similarity (computational signal only)
         for pair in comp_dict["pairwise"]:
@@ -1063,6 +1119,21 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
             elif blast.get("status") in {"no_hits", "no_confident_match"}:
                 computed.append(f"NCBI BLASTn status: {blast['status']}. {blast.get('note', '')}")
 
+            sp_id = seq_analysis.get("species_identification") or {}
+            if sp_id.get("status") in {"confirmed_species", "ambiguous_tie", "genus_or_close_relative"}:
+                tax_bit = f" (taxid:{sp_id['detected_taxid']})" if sp_id.get("detected_taxid") else ""
+                conc = sp_id.get("concordance") or {}
+                conc_bit = f"; concordance: {conc.get('summary', '')}" if conc.get("summary") else ""
+                db_facts.append(
+                    f"Species identification ({sp_id['status']}, confidence={sp_id['confidence_level']}): "
+                    f"{sp_id.get('detected_name')}{tax_bit} [rank={sp_id.get('detected_rank')}, "
+                    f"source={sp_id.get('taxonomy_source')}]{conc_bit}"
+                )
+            elif sp_id.get("status") == "unidentified":
+                computed.append(
+                    "Species identification: unidentified — insufficient BLASTn/taxonomy evidence."
+                )
+
         comp_analysis = state.get("comparison_analysis")
         if comp_analysis:
             computed.append(f"Comparison verdict: {comp_analysis.get('summary_verdict', '')}")
@@ -1116,6 +1187,15 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
                     computed.append(
                         f"DNA '{seq_entry['label']}' — NCBI BLASTn status: "
                         f"{s_blast['status']}. {s_blast.get('note', '')}"
+                    )
+                s_sp = seq_entry.get("species_identification") or {}
+                if s_sp.get("status") in {"confirmed_species", "ambiguous_tie", "genus_or_close_relative"}:
+                    s_tax = f" (taxid:{s_sp['detected_taxid']})" if s_sp.get("detected_taxid") else ""
+                    s_conc = s_sp.get("concordance") or {}
+                    db_facts.append(
+                        f"DNA '{seq_entry['label']}' — Species ID ({s_sp['status']}, "
+                        f"confidence={s_sp['confidence_level']}): {s_sp.get('detected_name')}{s_tax} "
+                        f"[{s_conc.get('agreement_count', 0)}/{s_conc.get('method_count', 0)} methods concordant]."
                     )
             for pair in comp_analysis.get("pairwise") or []:
                 emb_part = ""
@@ -1389,6 +1469,41 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
                 )
             )
 
+        sp_single = (state.get("sequence_analysis") or {}).get("species_identification") or {}
+        if sp_single:
+            ucheck = sp_single.get("user_organism_check") or {}
+            if ucheck.get("status") == "mismatch":
+                checks.append(
+                    VerificationCheck(
+                        check_name="species_mismatch_check",
+                        passed=False,
+                        severity="warning",
+                        message=str(ucheck.get("message") or "User-entered species mismatch."),
+                    )
+                )
+            if sp_single.get("status") == "ambiguous_tie":
+                checks.append(
+                    VerificationCheck(
+                        check_name="species_lca_consensus",
+                        passed=False,
+                        severity="warning",
+                        message=(
+                            f"Top BLASTn hits tied across multiple species; reported LCA "
+                            f"'{sp_single.get('detected_name')}' ({sp_single.get('detected_rank')})."
+                        ),
+                    )
+                )
+            elif sp_single.get("status") == "confirmed_species":
+                conc = sp_single.get("concordance") or {}
+                checks.append(
+                    VerificationCheck(
+                        check_name="species_lca_consensus",
+                        passed=conc.get("status") != "discordant",
+                        severity="warning" if conc.get("status") == "discordant" else "info",
+                        message=str(conc.get("summary") or f"Species confirmed: {sp_single.get('detected_name')}."),
+                    )
+                )
+
         # 6b. Multi-sequence comparison integrity check
         comp_analysis = state.get("comparison_analysis") or {}
         if state.get("input_type") == "compare":
@@ -1625,6 +1740,7 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
             sequence_profile=seq_prof,
             model_insights=model_insights,
             blast_details=blast_details,
+            species_identification=seq_analysis.get("species_identification"),
             variant_details=variant_anns,
             verification_checks=checks_list,
             executive_metrics=executive_metrics,

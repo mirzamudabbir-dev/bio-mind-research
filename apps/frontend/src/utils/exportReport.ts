@@ -161,6 +161,29 @@ export function buildReportMarkdown(envelope: ReportEnvelope): string {
     lines.push("");
   };
 
+  if (report.species_identification) {
+    const sp = report.species_identification;
+    lines.push("## Species Identification");
+    lines.push(`- **Detected taxon:** ${sp.detected_name ?? "Unidentified"}${sp.detected_taxid ? ` (taxid:${sp.detected_taxid})` : ""}`);
+    lines.push(`- **Status:** ${sp.status} (confidence: ${sp.confidence_level})`);
+    lines.push(`- **Rank / Source:** ${sp.detected_rank ?? "—"} / ${sp.taxonomy_source}`);
+    lines.push(`- **Method concordance:** ${sp.concordance.summary}`);
+    if (sp.user_organism_check.status !== "not_provided") {
+      lines.push(`- **User label check:** ${sp.user_organism_check.message}`);
+    }
+    if (sp.candidates.length > 0) {
+      lines.push("");
+      lines.push("| Species | Accession | BLAST ID% | Cov% | DNABERT-2 cos | NT-500M cos |");
+      lines.push("| --- | --- | ---: | ---: | ---: | ---: |");
+      for (const c of sp.candidates) {
+        lines.push(
+          `| ${c.scientific_name} | ${c.accession} | ${c.blast_identity_pct.toFixed(2)} | ${c.blast_coverage_pct.toFixed(1)} | ${c.dnabert2_cosine !== null ? c.dnabert2_cosine.toFixed(4) : "—"} | ${c.nt500m_cosine !== null ? c.nt500m_cosine.toFixed(4) : "—"} |`,
+        );
+      }
+    }
+    lines.push("");
+  }
+
   if (report.comparison_data) {
     const cd = report.comparison_data;
     lines.push("## DNA Comparison Summary");

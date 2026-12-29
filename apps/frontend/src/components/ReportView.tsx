@@ -9,6 +9,7 @@ import { ComparisonReportSection } from "./ComparisonReportSection";
 import { DatabaseEvidenceSection } from "./report/DatabaseEvidenceSection";
 import { ModelInsightsSection } from "./report/ModelInsightsSection";
 import { SequenceProfileSection } from "./report/SequenceProfileSection";
+import { SpeciesIdCard } from "./report/SpeciesIdCard";
 import {
   buildReportBibtex,
   buildReportCsv,
@@ -404,6 +405,11 @@ export function ReportView({ envelope }: ReportViewProps) {
       {/* Multi-sequence Comparison (preserved intact) */}
       {report.comparison_data && (
         <ComparisonReportSection data={report.comparison_data} />
+      )}
+
+      {/* Species Identification Card (BLASTn + NCBI Taxonomy LCA + DNABERT-2 / NT-500M concordance) */}
+      {report.species_identification && (
+        <SpeciesIdCard data={report.species_identification} />
       )}
 
       {/* Translated DNABERT-2 & NT-v2-500M Model Insights */}

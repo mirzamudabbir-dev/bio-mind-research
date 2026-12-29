@@ -22,6 +22,70 @@ export interface CompareBlastResult {
   top_confident_hit: CompareBlastHit | null;
 }
 
+export interface TaxonLineageNode {
+  taxid: number | null;
+  rank: string;
+  name: string;
+}
+
+export interface SpeciesCandidate {
+  accession: string;
+  title: string;
+  scientific_name: string;
+  common_name: string | null;
+  taxid: number | null;
+  rank: string;
+  blast_identity_pct: number;
+  blast_coverage_pct: number;
+  blast_evalue: number;
+  blast_bit_score: number;
+  strand: string;
+  is_tied_top: boolean;
+  blast_rank: number;
+  dnabert2_cosine: number | null;
+  dnabert2_rank: number | null;
+  nt500m_cosine: number | null;
+  nt500m_rank: number | null;
+}
+
+export interface SpeciesIdentification {
+  status: "confirmed_species" | "ambiguous_tie" | "genus_or_close_relative" | "unidentified";
+  confidence_level: "high" | "moderate" | "low" | "uncertain";
+  detected_name: string | null;
+  detected_rank: string | null;
+  detected_taxid: number | null;
+  common_name: string | null;
+  taxonomy_source: string;
+  lineage: TaxonLineageNode[];
+  tied_species: Array<{
+    scientific_name: string;
+    common_name: string | null;
+    taxid: number | null;
+    accession: string;
+    blast_identity_pct: number;
+    dnabert2_cosine: number | null;
+    nt500m_cosine: number | null;
+  }>;
+  candidates: SpeciesCandidate[];
+  concordance: {
+    active_methods: string[];
+    top_candidate_accession: string | null;
+    agreement_count: number;
+    method_count: number;
+    status: string;
+    summary: string;
+  };
+  user_organism_check: {
+    provided: string | null;
+    status: "match" | "consistent_with_tie" | "mismatch" | "not_provided" | "unresolved";
+    message: string;
+  };
+  database: string | null;
+  retrieved_at: string;
+  warnings: string[];
+  methodology_note: string;
+}
+
 export interface CompareSequenceDetail {
   index: number;
   label: string;
@@ -36,6 +100,7 @@ export interface CompareSequenceDetail {
   at_content_pct: number;
   contains_unknown_bases: boolean;
   blast_result?: CompareBlastResult | null;
+  species_identification?: SpeciesIdentification | null;
   embedding_summary?: {
     model_id: string;
     model_revision: string;
@@ -495,6 +560,7 @@ export interface StructuredReport {
     consensus?: ModelConsensus | null;
   } | null;
   blast_details?: CompareBlastResult | null;
+  species_identification?: SpeciesIdentification | null;
   variant_details?: VariantDetail[];
   verification_checks?: VerificationCheckItem[];
   executive_metrics?: ExecutiveMetrics | null;

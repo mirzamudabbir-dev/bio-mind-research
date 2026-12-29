@@ -43,7 +43,8 @@ A plain-language roadmap mapping what is **done**, what is **left**, what is **a
 - [x] **Low-RAM 8 GB laptop mode (`BIOMIND_LOW_RAM=true`):** Validated 5/5 multi-query benchmark on M1 Air (unload + cache clear after each model call).
 - [x] **Cloud deployment:** Cloudflare Pages (`biomind-lab.pages.dev`), Cloudflare Worker (`biomind-edge-gateway` with Auth forwarding, CORS, and double-queue guard), and Modal.com scale-to-0 CPU API + T4 GPU worker with pre-cached models.
 - [x] **Multi-sequence DNA comparison mode (`compare`):** Compare 2–20 DNA sequences (raw/FASTA cards or multi-FASTA import) with SHA-256 exact/duplicate grouping, reverse-complement detection, deterministic Needleman–Wunsch global alignment (with bounded DP fallback), per-sequence stats (length, GC%/AT%, base counts, deduplicated NCBI BLASTn), optional deduplicated `DNABERT-2` cosine similarity, N×N identity matrix, aligned diff viewer, combined LangGraph dossier, `POST /api/v1/sequences/compare`, migration `0006_comparison_mode.sql`, and Markdown export.
-- [x] **Automated tests:** 113 unit tests passing + 4 slow model smoke tests passing + clean frontend build.
+- [x] **Evidence-grounded Species Identification Card (`sequence` & `compare`):** NCBI BLASTn hit tiers + official NCBI Taxonomy `taxid`/lineage & Last Common Ancestor (LCA) consensus across near-tied hits (2% bit-score window), reference-grounded `DNABERT-2-117M` (768-dim) and `NT-v2-500M` (1024-dim) concordance against fetched NCBI reference segments (separate vector spaces, zero fake standalone ML species heads), user-entered organism mismatch warnings, `SpeciesIdCard` UI, and Markdown export.
+- [x] **Automated tests:** 119 unit tests passing + 4 slow model smoke tests passing + clean frontend build.
 
 ---
 

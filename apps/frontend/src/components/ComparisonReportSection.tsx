@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ComparePairwise, ComparisonData } from "../api";
+import { SpeciesIdCard } from "./report/SpeciesIdCard";
 
 function chunkAlignment(a: string, m: string, b: string, width = 60) {
   const blocks: Array<{ offset: number; a: string; m: string; b: string }> = [];
@@ -324,7 +325,18 @@ export function ComparisonReportSection({ data }: { data: ComparisonData }) {
                       {seq.checksum_sha256.slice(0, 12)}
                     </td>
                     <td className="max-w-[18rem] py-2.5 pr-3">
-                      {blast?.status === "matched" && top ? (
+                      {seq.species_identification && seq.species_identification.detected_name ? (
+                        <div>
+                          <div className="font-semibold italic text-ink">
+                            {seq.species_identification.detected_name}
+                          </div>
+                          <div className="font-mono text-[0.64rem] text-ink-muted">
+                            {seq.species_identification.status.replace(/_/g, " ")} ·{" "}
+                            {seq.species_identification.concordance.agreement_count}/
+                            {seq.species_identification.concordance.method_count} agree
+                          </div>
+                        </div>
+                      ) : blast?.status === "matched" && top ? (
                         <div>
                           <div className="font-mono text-[0.68rem] font-semibold text-verified">
                             {top.accession} ({top.identity_pct}% id · {top.coverage_pct}% cov)
@@ -403,6 +415,30 @@ export function ComparisonReportSection({ data }: { data: ComparisonData }) {
           ))}
         </div>
       </div>
+
+      {/* Per-sequence Species Identification cards (deduplicated by sequence checksum) */}
+      {(() => {
+        const seen = new Set<string>();
+        const uniqueWithSpecies = data.sequences.filter((seq) => {
+          if (!seq.species_identification) return false;
+          if (seen.has(seq.checksum_sha256)) return false;
+          seen.add(seq.checksum_sha256);
+          return true;
+        });
+        if (uniqueWithSpecies.length === 0) return null;
+        return (
+          <div className="space-y-3">
+            {uniqueWithSpecies.map((seq) => (
+              <SpeciesIdCard
+                key={seq.checksum_sha256}
+                data={seq.species_identification!}
+                heading={`Species ID · ${seq.label}`}
+                compact
+              />
+            ))}
+          </div>
+        );
+      })()}
     </section>
   );
 }
