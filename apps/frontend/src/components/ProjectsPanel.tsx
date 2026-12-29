@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DnaCardLoader } from "./DnaCardLoader";
 import {
   createProject,
   fetchProjectDetail,
@@ -216,8 +217,11 @@ export function ProjectsPanel({
 
         <div className="lg:col-span-8">
           {loadingDetail ? (
-            <div className="bm-card rounded-2xl p-8 text-center font-mono text-xs uppercase tracking-[0.1em] text-ink-muted">
-              Loading project workspace…
+            <div className="bm-card rounded-2xl p-6">
+              <DnaCardLoader
+                label="Loading project workspace…"
+                sublabel="Fetching shared runs & literature"
+              />
             </div>
           ) : !selected ? (
             <div className="bm-card rounded-2xl border-dashed p-10 text-center">

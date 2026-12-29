@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { InputMode, SavedSessionItem } from "../api";
+import { DnaCardLoader } from "./DnaCardLoader";
 
 interface HistoryPanelProps {
   history: SavedSessionItem[];
@@ -57,6 +58,16 @@ export function HistoryPanel({
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [modeFilter, setModeFilter] = useState<"all" | InputMode>("all");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await onRefresh();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -96,10 +107,11 @@ export function HistoryPanel({
           </div>
           <button
             type="button"
-            onClick={onRefresh}
-            className="bm-btn-secondary cursor-pointer rounded-xl px-3.5 py-2 text-xs font-medium"
+            disabled={refreshing}
+            onClick={handleRefresh}
+            className="bm-btn-secondary cursor-pointer rounded-xl px-3.5 py-2 text-xs font-medium disabled:opacity-60"
           >
-            Refresh
+            {refreshing ? "Refreshing…" : "Refresh"}
           </button>
         </div>
 
@@ -159,7 +171,13 @@ export function HistoryPanel({
           Showing {filtered.length} of {history.length} saved run{history.length === 1 ? "" : "s"}
         </p>
 
-        {filtered.length === 0 ? (
+        {refreshing ? (
+          <DnaCardLoader
+            label="Refreshing research archive…"
+            sublabel="Fetching saved runs"
+            className="mt-4 rounded-xl border border-line-subtle bg-surface-subtle/40"
+          />
+        ) : filtered.length === 0 ? (
           <div className="mt-4 rounded-xl border border-dashed border-line bg-surface-subtle/50 p-8 text-center">
             <p className="text-sm font-medium text-ink">
               {history.length === 0 ? "No saved research runs yet" : "No runs match your filters"}

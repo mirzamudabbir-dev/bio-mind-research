@@ -24,6 +24,7 @@ import {
 import { AppShell } from "./components/AppShell";
 import { AuthGate } from "./components/AuthGate";
 import { CommandPalette } from "./components/CommandPalette";
+import { DnaCardLoader } from "./components/DnaCardLoader";
 import { DnaSplash } from "./components/DnaSplash";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { KnowledgeBasePanel } from "./components/KnowledgeBasePanel";
@@ -685,11 +686,11 @@ function WorkspaceShell({
           )}
 
           {reportLoading && !report && (
-            <div
-              role="status"
-              className="bm-card rounded-2xl p-10 text-center font-mono text-xs uppercase tracking-[0.12em] text-ink-muted"
-            >
-              Loading research dossier…
+            <div className="bm-card rounded-2xl p-6">
+              <DnaCardLoader
+                label="Reopening research dossier…"
+                sublabel={activeResearchId ?? "Restoring archived report"}
+              />
             </div>
           )}
 

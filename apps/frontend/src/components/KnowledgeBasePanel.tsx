@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { DnaCardLoader } from "./DnaCardLoader";
 import {
   deleteKnowledgeDocument,
   fetchIngestJobStatus,
@@ -20,6 +21,7 @@ interface KnowledgeBasePanelProps {
 
 export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePanelProps) {
   const [docs, setDocs] = useState<KnowledgeDoc[]>([]);
+  const [docsLoading, setDocsLoading] = useState(true);
   const [targetProjectId, setTargetProjectId] = useState<string>("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -113,12 +115,15 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
   const editableProjects = projects.filter((p) => p.role === "owner" || p.role === "editor");
 
   const loadDocs = async () => {
+    setDocsLoading(true);
     try {
       const next = await fetchKnowledgeDocuments();
       setDocs(next);
       onDocsChange?.(next);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load documents.");
+    } finally {
+      setDocsLoading(false);
     }
   };
 
@@ -267,7 +272,13 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
               {kbSearching ? "Searching…" : "Search"}
             </button>
           </form>
-          {kbResults !== null && (
+          {kbSearching ? (
+            <DnaCardLoader
+              label="Searching hybrid corpus…"
+              sublabel="pgvector + FTS + BGE reranker"
+              className="mt-3 rounded-xl border border-line-subtle bg-surface-subtle/50"
+            />
+          ) : kbResults !== null && (
             <div className="mt-3 space-y-2">
               <p className="font-mono text-[0.66rem] text-ink-muted">
                 {kbResults.length} passage(s){kbDurationMs !== null ? ` · ${(kbDurationMs / 1000).toFixed(2)}s` : ""}
@@ -316,7 +327,13 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
               {epmcBusy ? "Working…" : "Find / Import"}
             </button>
           </form>
-          {epmcHits.length > 0 && (
+          {epmcBusy ? (
+            <DnaCardLoader
+              label="Querying Europe PMC…"
+              sublabel="Retrieving open-access literature"
+              className="mt-3 rounded-xl border border-line-subtle bg-surface-subtle/50"
+            />
+          ) : epmcHits.length > 0 && (
             <ul className="mt-3 max-h-60 space-y-2 overflow-y-auto pr-1">
               {epmcHits.map((h, idx) => {
                 const idToImport = h.pmcid || h.pmid || h.doi || "";
@@ -367,12 +384,22 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
               <span>{error}</span>
             </div>
           )}
-          {jobMessage && (
+          {(uploading || activeJobId) ? (
+            <div
+              role="status"
+              className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-bio-border bg-bio-soft px-3.5 py-2.5 text-sm text-bio-ink"
+            >
+              <DnaCardLoader
+                variant="compact"
+                label={uploading ? "Uploading paper to R2…" : jobMessage || "Indexing document…"}
+              />
+            </div>
+          ) : jobMessage && (
             <div
               role="status"
               className="mt-4 flex items-center gap-2 rounded-xl border border-bio-border bg-bio-soft p-3 text-sm text-bio-ink"
             >
-              <span aria-hidden="true" className={activeJobId ? "bm-live-dot" : ""}>●</span>
+              <span aria-hidden="true">●</span>
               <span>{jobMessage}</span>
             </div>
           )}
@@ -480,7 +507,13 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
           </div>
         </div>
 
-        {filteredDocs.length === 0 ? (
+        {docsLoading ? (
+          <DnaCardLoader
+            label="Loading indexed papers…"
+            sublabel="Syncing knowledge corpus"
+            className="mt-4 rounded-xl border border-line-subtle bg-surface-subtle/40"
+          />
+        ) : filteredDocs.length === 0 ? (
           <p className="mt-4 rounded-xl border border-dashed border-line p-6 text-center text-sm text-ink-muted">
             {docs.length === 0 ? "No documents available yet." : "No files match your filter."}
           </p>
