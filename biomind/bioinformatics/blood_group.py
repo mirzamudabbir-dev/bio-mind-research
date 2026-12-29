@@ -129,6 +129,7 @@ MARKER_PANEL: tuple[BloodGroupMarkerSpec, ...] = (
         left_flank_plus="CGAAGAACCCCCCCA",
         right_flank_plus="GTAGTAGAAATCGCC",
         left_flank_regex="AAC[ACG]CCCCCA",  # chr9:133255928 (rs8176747) sits inside left flank
+        max_middle_len=1,
         plus_allele_map={
             "G": ("A_or_O_like", "Plus-strand G (transcript c.796C, Leu266) — A or O1 lineage"),
             "T": ("B_like", "Plus-strand T (transcript c.796A, Met266) — ABO*B-associated allele"),
@@ -150,6 +151,7 @@ MARKER_PANEL: tuple[BloodGroupMarkerSpec, ...] = (
         left_flank_plus="GACCCCCCGAAGAAC",
         right_flank_plus="CCCCCAGGTAGTAGA",
         right_flank_regex="CCCCCA[AGT]GTA",  # chr9:133255935 (rs8176746) sits inside right flank
+        max_middle_len=1,
         plus_allele_map={
             "C": ("A_or_O_like", "Plus-strand C (transcript c.803G, Gly268) — A or O1 lineage"),
             "G": ("B_like", "Plus-strand G (transcript c.803C, Ala268) — ABO*B-associated allele"),
@@ -170,6 +172,7 @@ MARKER_PANEL: tuple[BloodGroupMarkerSpec, ...] = (
         gene_strand="-",
         left_flank_plus="TGCTTCCGTAGAAGC",
         right_flank_plus="GGGGTGCAGGGTGCC",
+        max_middle_len=1,
         plus_allele_map={
             "C": ("A_or_O_like", "Plus-strand C (transcript c.703G, Gly235) — A or O1 lineage"),
             "T": ("B_like", "Plus-strand T (transcript c.703A, Ser235) — ABO*B-associated allele"),
@@ -190,6 +193,7 @@ MARKER_PANEL: tuple[BloodGroupMarkerSpec, ...] = (
         gene_strand="-",
         left_flank_plus="AGCGCTTGTAGGCGC",
         right_flank_plus="CACCTCCAGCACTGA",
+        max_middle_len=1,
         plus_allele_map={
             "G": ("A_or_O_like", "Plus-strand G (transcript c.526C, Arg176) — A or O1 lineage"),
             "C": ("B_like", "Plus-strand C (transcript c.526G, Gly176) — ABO*B-associated allele"),
@@ -232,6 +236,7 @@ MARKER_PANEL: tuple[BloodGroupMarkerSpec, ...] = (
         gene_strand="-",
         left_flank_plus="TCGGGGGAGCCAAGT",
         right_flank_plus="CCTGCCGGTAAGAAA",
+        max_middle_len=1,
         plus_allele_map={
             "A": ("RHD_proxy_A", "Proxy allele A — does NOT confirm RhD-positive or RhD-negative"),
             "G": ("RHD_proxy_G", "Proxy allele G — does NOT confirm RhD-positive or RhD-negative"),

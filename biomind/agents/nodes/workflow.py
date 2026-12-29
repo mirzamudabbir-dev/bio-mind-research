@@ -1821,6 +1821,11 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
                     f"Database Evidence: {len(db_facts)} verified fact(s) retrieved — "
                     + db_facts[0]
                 )
+            if bg_det:
+                synth_parts.append(
+                    f"Blood Group Detection ({bg_det.get('status')}): "
+                    f"ABO={bg_det.get('abo_call')}; RhD={bg_det.get('rhd_call')}."
+                )
             if lit_findings:
                 synth_parts.append(
                     f"Literature Context: {len(lit_findings)} relevant passage(s) retrieved from the corpus "
@@ -1847,8 +1852,10 @@ def make_nodes(deps: WorkflowDependencies) -> dict[str, Callable[[BioMindState],
                 "Strict rules:\n"
                 "- Do NOT invent genes, papers, pathways, or disease associations.\n"
                 "- Never treat model signals as clinical diagnoses.\n"
+                "- Do NOT contradict the deterministic Blood group detection status below (if status is 'marker_detected' or 'locus_matched', report the exact matched markers and allele signal — never claim 'no blood group markers were found').\n"
                 "- Cite only snippet numbers [1]..[n] that actually exist below.\n\n"
                 f"Question: {state.get('research_question', '')}\n"
+                f"Blood group detection (deterministic panel): {bg_det.get('summary') if bg_det else 'Not run'} | status={bg_det.get('status')} | ABO={bg_det.get('abo_call')} | RhD={bg_det.get('rhd_call')}\n"
                 f"Database facts: {db_facts or ['None']}\n"
                 f"Computed results: {computed or ['None']}\n"
                 f"Literature snippets: {lit_findings or ['None']}\n"
