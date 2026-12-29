@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { DnaCardLoader } from "./DnaCardLoader";
+import { ThemeSelect } from "./ThemeSelect";
 import {
   createProject,
   fetchProjectDetail,
@@ -319,14 +320,16 @@ export function ProjectsPanel({
                       required
                       className="bm-input w-full min-w-0 sm:min-w-52 sm:flex-1"
                     />
-                    <select
+                    <ThemeSelect
+                      ariaLabel="Member role"
                       value={inviteRole}
-                      onChange={(e) => setInviteRole(e.target.value as "editor" | "viewer")}
-                      className="bm-input w-auto"
-                    >
-                      <option value="editor">Editor (run &amp; upload)</option>
-                      <option value="viewer">Viewer (read only)</option>
-                    </select>
+                      onChange={(v) => setInviteRole(v as "editor" | "viewer")}
+                      className="min-w-48 sm:w-auto"
+                      options={[
+                        { value: "editor", label: "Editor (run & upload)" },
+                        { value: "viewer", label: "Viewer (read only)" },
+                      ]}
+                    />
                     <button
                       type="submit"
                       className="bm-btn-primary cursor-pointer rounded-xl px-4 py-2 text-sm font-semibold"

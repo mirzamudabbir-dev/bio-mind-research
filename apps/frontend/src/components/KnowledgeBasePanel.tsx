@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DnaCardLoader } from "./DnaCardLoader";
+import { ThemeSelect } from "./ThemeSelect";
 import {
   deleteKnowledgeDocument,
   fetchIngestJobStatus,
@@ -451,19 +452,21 @@ export function KnowledgeBasePanel({ projects, onDocsChange }: KnowledgeBasePane
                 <label htmlFor="kb-scope" className="text-xs font-medium text-ink-secondary">
                   Visibility:
                 </label>
-                <select
+                <ThemeSelect
                   id="kb-scope"
+                  compact
                   value={targetProjectId}
-                  onChange={(e) => setTargetProjectId(e.target.value)}
-                  className="bm-input w-auto py-2 text-xs"
-                >
-                  <option value="">Personal (only me)</option>
-                  {editableProjects.map((p) => (
-                    <option key={p.id} value={String(p.id)}>
-                      Project: {p.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setTargetProjectId}
+                  className="min-w-44"
+                  options={[
+                    { value: "", label: "Personal (only me)", hint: "Private corpus" },
+                    ...editableProjects.map((p) => ({
+                      value: String(p.id),
+                      label: `Project: ${p.name}`,
+                      hint: `${p.role} access`,
+                    })),
+                  ]}
+                />
               </div>
               <button
                 type="submit"

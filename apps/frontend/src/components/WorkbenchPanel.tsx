@@ -8,6 +8,7 @@ import type {
   VariantFormat,
 } from "../api";
 import { ReportView } from "./ReportView";
+import { ThemeSelect } from "./ThemeSelect";
 
 const MODES: Array<{ id: InputMode; label: string; help: string; code: string }> = [
   { id: "sequence", label: "DNA Sequence", help: "Plain letters or FASTA text", code: "SEQ" },
@@ -258,19 +259,21 @@ export function WorkbenchPanel(props: WorkbenchPanelProps) {
                   <label htmlFor="save-scope" className="font-medium text-ink-secondary">
                     Scope:
                   </label>
-                  <select
+                  <ThemeSelect
                     id="save-scope"
+                    compact
                     value={props.selectedProjectId}
-                    onChange={(e) => props.onSelectedProjectIdChange(e.target.value)}
-                    className="bm-input w-auto py-1.5 text-xs"
-                  >
-                    <option value="">Personal (only me)</option>
-                    {props.editableProjects.map((p) => (
-                      <option key={p.id} value={String(p.id)}>
-                        Project: {p.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={props.onSelectedProjectIdChange}
+                    className="min-w-44"
+                    options={[
+                      { value: "", label: "Personal (only me)", hint: "Private workspace" },
+                      ...props.editableProjects.map((p) => ({
+                        value: String(p.id),
+                        label: `Project: ${p.name}`,
+                        hint: `${p.role} access`,
+                      })),
+                    ]}
+                  />
                 </div>
               )}
             </div>
@@ -562,16 +565,16 @@ export function WorkbenchPanel(props: WorkbenchPanelProps) {
                       <label htmlFor="seq-assembly" className="block text-xs font-medium text-ink-secondary">
                         Genome map version (optional)
                       </label>
-                      <select
+                      <ThemeSelect
                         id="seq-assembly"
                         value={props.seqAssembly}
-                        onChange={(e) => props.onSeqAssemblyChange(e.target.value)}
-                        className="bm-input"
-                      >
-                        <option value="">Not specified</option>
-                        <option value="GRCh38">GRCh38</option>
-                        <option value="GRCh37">GRCh37</option>
-                      </select>
+                        onChange={props.onSeqAssemblyChange}
+                        options={[
+                          { value: "", label: "Not specified" },
+                          { value: "GRCh38", label: "GRCh38", hint: "hg38" },
+                          { value: "GRCh37", label: "GRCh37", hint: "hg19" },
+                        ]}
+                      />
                     </div>
                   </div>
 
@@ -606,16 +609,16 @@ export function WorkbenchPanel(props: WorkbenchPanelProps) {
                         <label htmlFor="seq-strand" className="block text-xs font-medium text-ink-secondary">
                           Strand orientation
                         </label>
-                        <select
+                        <ThemeSelect
                           id="seq-strand"
                           value={props.seqStrand}
-                          onChange={(e) => props.onSeqStrandChange(e.target.value as "" | "+" | "-")}
-                          className="bm-input"
-                        >
-                          <option value="">Strand unknown</option>
-                          <option value="+">Forward (+)</option>
-                          <option value="-">Reverse (-)</option>
-                        </select>
+                          onChange={(v) => props.onSeqStrandChange(v as "" | "+" | "-")}
+                          options={[
+                            { value: "", label: "Strand unknown" },
+                            { value: "+", label: "Forward (+)" },
+                            { value: "-", label: "Reverse (−)" },
+                          ]}
+                        />
                       </div>
                     </div>
                   )}
@@ -682,16 +685,16 @@ export function WorkbenchPanel(props: WorkbenchPanelProps) {
                         <label htmlFor="rsid-assembly" className="block text-sm font-medium text-ink">
                           Genome map version (optional)
                         </label>
-                        <select
+                        <ThemeSelect
                           id="rsid-assembly"
                           value={props.varAssembly}
-                          onChange={(e) => props.onVarAssemblyChange(e.target.value)}
-                          className="bm-input"
-                        >
-                          <option value="">Not specified</option>
-                          <option value="GRCh38">GRCh38</option>
-                          <option value="GRCh37">GRCh37</option>
-                        </select>
+                          onChange={props.onVarAssemblyChange}
+                          options={[
+                            { value: "", label: "Not specified" },
+                            { value: "GRCh38", label: "GRCh38", hint: "hg38" },
+                            { value: "GRCh37", label: "GRCh37", hint: "hg19" },
+                          ]}
+                        />
                       </div>
                     </div>
                   )}
@@ -722,16 +725,16 @@ export function WorkbenchPanel(props: WorkbenchPanelProps) {
                         <label htmlFor="hgvs-assembly" className="block text-sm font-medium text-ink">
                           Genome map version (optional)
                         </label>
-                        <select
+                        <ThemeSelect
                           id="hgvs-assembly"
                           value={props.varAssembly}
-                          onChange={(e) => props.onVarAssemblyChange(e.target.value)}
-                          className="bm-input"
-                        >
-                          <option value="">Not specified</option>
-                          <option value="GRCh38">GRCh38</option>
-                          <option value="GRCh37">GRCh37</option>
-                        </select>
+                          onChange={props.onVarAssemblyChange}
+                          options={[
+                            { value: "", label: "Not specified" },
+                            { value: "GRCh38", label: "GRCh38", hint: "hg38" },
+                            { value: "GRCh37", label: "GRCh37", hint: "hg19" },
+                          ]}
+                        />
                       </div>
                     </div>
                   )}
@@ -760,20 +763,21 @@ export function WorkbenchPanel(props: WorkbenchPanelProps) {
                         <label htmlFor="var-assembly" className="block text-sm font-medium text-ink">
                           Genome map version <span aria-hidden="true" className="text-danger">*</span>
                         </label>
-                        <select
+                        <ThemeSelect
                           id="var-assembly"
                           value={props.varAssembly}
-                          onChange={(e) => {
-                            props.onVarAssemblyChange(e.target.value);
+                          ariaInvalid={Boolean(props.errors.varAssembly)}
+                          onChange={(v) => {
+                            props.onVarAssemblyChange(v);
                             props.onClearError("varAssembly");
                           }}
-                          aria-invalid={Boolean(props.errors.varAssembly)}
-                          className="bm-input"
-                        >
-                          <option value="">Choose version…</option>
-                          <option value="GRCh38">GRCh38</option>
-                          <option value="GRCh37">GRCh37</option>
-                        </select>
+                          placeholder="Choose version…"
+                          options={[
+                            { value: "", label: "Choose version…" },
+                            { value: "GRCh38", label: "GRCh38", hint: "hg38 (recommended)" },
+                            { value: "GRCh37", label: "GRCh37", hint: "hg19" },
+                          ]}
+                        />
                         {props.errors.varAssembly && (
                           <p className="text-xs font-medium text-danger">Error: {props.errors.varAssembly}</p>
                         )}

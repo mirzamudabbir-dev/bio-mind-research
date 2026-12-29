@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { InputMode, SavedSessionItem } from "../api";
 import { DnaCardLoader } from "./DnaCardLoader";
+import { ThemeSelect } from "./ThemeSelect";
 
 interface HistoryPanelProps {
   history: SavedSessionItem[];
@@ -134,36 +135,36 @@ export function HistoryPanel({
             <label htmlFor="archive-status" className="visually-hidden">
               Filter by status
             </label>
-            <select
+            <ThemeSelect
               id="archive-status"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="bm-input"
-            >
-              <option value="all">All statuses</option>
-              <option value="completed">Completed</option>
-              <option value="running">Running</option>
-              <option value="queued">Queued</option>
-              <option value="failed">Failed</option>
-              <option value="cancelled">Cancelled</option>
-            </select>
+              onChange={setStatusFilter}
+              options={[
+                { value: "all", label: "All statuses" },
+                { value: "completed", label: "Completed" },
+                { value: "running", label: "Running" },
+                { value: "queued", label: "Queued" },
+                { value: "failed", label: "Failed" },
+                { value: "cancelled", label: "Cancelled" },
+              ]}
+            />
           </div>
           <div className="md:col-span-3">
             <label htmlFor="archive-mode" className="visually-hidden">
               Filter by input type
             </label>
-            <select
+            <ThemeSelect
               id="archive-mode"
               value={modeFilter}
-              onChange={(e) => setModeFilter(e.target.value as "all" | InputMode)}
-              className="bm-input"
-            >
-              <option value="all">All modes</option>
-              <option value="sequence">DNA Sequence</option>
-              <option value="variant">Genetic Variant</option>
-              <option value="combined">Combined</option>
-              <option value="compare">Compare DNA</option>
-            </select>
+              onChange={(v) => setModeFilter(v as "all" | InputMode)}
+              options={[
+                { value: "all", label: "All modes" },
+                { value: "sequence", label: "DNA Sequence" },
+                { value: "variant", label: "Genetic Variant" },
+                { value: "combined", label: "Combined" },
+                { value: "compare", label: "Compare DNA" },
+              ]}
+            />
           </div>
         </div>
 
